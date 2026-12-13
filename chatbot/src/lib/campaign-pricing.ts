@@ -36,7 +36,7 @@ export interface ResolvedCampaignProductPricing extends ResolvedProductPricing {
 }
 
 const PROMOTION_TRIGGER_PATTERN =
-  /^(?:ดู)?(?:โปรโมชัน|โปรโมชั่น|โปร|promotion|promotions|promo|ส่วนลด|ดีลพิเศษ|แคมเปญ)$/i;
+  /^(?:(?:ดู|มี|ขอ|แสดง|เช็ค|เช็ก|รวม)?(?:สินค้า|เมนู|รายการ|อาหาร)?(?:ที่มี|ที่)?)(?:โปรโมชัน|โปรโมชั่น|โปร|promotion|promotions|promo|ส่วนลด|ลดราคา|ราคาพิเศษ|ดีลพิเศษ|แคมเปญ)(?:พิเศษ|วันนี้|ทั้งหมด)?(?:ไหม|มั้ย|บ้าง|อะไรบ้าง|ครับ|ค่ะ|คะ)?$/i;
 
 function toNumber(value: NumericLike): number | null {
   if (value === null || value === undefined || value === "") return null;

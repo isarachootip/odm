@@ -1,9 +1,15 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
-import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
-import { resolveCampaignProductPricing } from "../../../../lib/campaign-pricing";
-import { getPromotionForLine } from "../../../../lib/promotion-service";
+import {
+    checkProductAvailabilityByBranchCode,
+    resolveBranchIdByCode,
+} from "../../../../lib/branch-catalog-service";
+import { resolveProductBranchPromotionPricing } from "../../../../lib/promotion-catalog-resolver";
+import {
+    getPromotionForLine,
+    listActiveBranchCampaigns,
+} from "../../../../lib/promotion-service";
 
 export async function POST(req: Request) {
     try {
@@ -56,9 +62,11 @@ export async function POST(req: Request) {
             );
         }
 
-        const [product, campaign] = await Promise.all([
+        const branchId = await resolveBranchIdByCode(effectiveBranchCode);
+        const [product, explicitCampaign, activeCampaigns] = await Promise.all([
             prisma.product.findUnique({ where: { id: productId } }),
             getPromotionForLine(typeof promotionId === "string" ? promotionId : undefined),
+            listActiveBranchCampaigns(branchId),
         ]);
 
         if (!product) {
@@ -78,7 +86,12 @@ export async function POST(req: Request) {
         // }
 
         // 3.1 Calculate Unit Price (Base + Options, verified campaign or date-aware promotion price)
-        const pricing = resolveCampaignProductPricing(product, campaign);
+        const pricing = resolveProductBranchPromotionPricing({
+            product,
+            activeCampaigns,
+            explicitCampaign,
+            branchId,
+        });
         let unitPrice = pricing.effectivePrice;
         const specs = product.specifications as any;
 

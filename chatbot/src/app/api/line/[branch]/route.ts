@@ -18,12 +18,12 @@ import {
     handleTrackOrdersCommand,
 } from "../../../../lib/line-member-handlers";
 import { buildBranchCategoriesCarousel } from "../../../../lib/branch-categories-reply";
-import { resolveProductPricing } from "../../../../lib/product-pricing";
+import { matchesPromotionCommand } from "../../../../lib/campaign-pricing";
+import { resolveProductBranchPromotionPricing } from "../../../../lib/promotion-catalog-resolver";
 import {
-    matchesPromotionCommand,
-    resolveCampaignProductPricing,
-} from "../../../../lib/campaign-pricing";
-import { getPromotionForLine } from "../../../../lib/promotion-service";
+    getPromotionForLine,
+    listActiveBranchCampaigns,
+} from "../../../../lib/promotion-service";
 import {
     handlePromotionListCommand,
     handleViewPromotionPostback,
@@ -320,7 +320,13 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                 // --- LOGIC 1.4: PROMOTIONS ---
                 if (matchesPromotionCommand(userMessage)) {
                     try {
-                        await handlePromotionListCommand(branchConfig.branchId, client, replyToken);
+                        await handlePromotionListCommand(
+                            branchConfig.branchId,
+                            userId,
+                            branchConfig.branchCode,
+                            client,
+                            replyToken
+                        );
                     } catch (err) {
                         console.error("Error fetching promotions:", err);
                         if (replyToken !== "test-token-12345") {
@@ -338,16 +344,19 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     console.log("Fetching daily specials");
 
                     try {
-                        const products = await prisma.product.findMany({
-                            where: {
-                                AND: [
-                                    { isDailySpecial: true },
-                                    buildActiveProductBranchWhere(branchConfig.branchId),
-                                ],
-                            },
-                            take: 12,
-                            orderBy: { name: 'asc' }
-                        });
+                        const [products, activeCampaigns] = await Promise.all([
+                            prisma.product.findMany({
+                                where: {
+                                    AND: [
+                                        { isDailySpecial: true },
+                                        buildActiveProductBranchWhere(branchConfig.branchId),
+                                    ],
+                                },
+                                take: 12,
+                                orderBy: { name: 'asc' }
+                            }),
+                            listActiveBranchCampaigns(branchConfig.branchId),
+                        ]);
 
                         console.log(`Found ${products.length} special products`);
 
@@ -360,15 +369,21 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const bubbles = products.map((p: any) => {
-                            const pricing = resolveProductPricing(p);
+                        const bubbles = products.map((p) => {
+                            const pricing = resolveProductBranchPromotionPricing({
+                                product: p,
+                                activeCampaigns,
+                                branchId: branchConfig.branchId,
+                            });
                             return createProductBubble({
                                 id: p.id,
                                 name: `🔥 ${p.name}`, // Highlight name
                                 price: pricing.effectivePrice,
                                 originalPrice: pricing.isOnPromotion ? pricing.regularPrice : undefined,
                                 image: p.images && p.images.length > 0 ? p.images[0] : null,
-                                specifications: p.specifications 
+                                specifications: p.specifications,
+                                promotionId: pricing.appliedPromotion?.id,
+                                promotionBadge: pricing.promotionBadge,
                             }, userId, branchConfig.branchCode);
                         });
 
@@ -424,11 +439,14 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             });
                         }
 
-                        const products = await prisma.product.findMany({
-                            where: { AND: productFilters },
-                            take: 12, // LINE Carousel allows up to 12 bubbles max
-                            orderBy: { name: 'asc' }
-                        });
+                        const [products, activeCampaigns] = await Promise.all([
+                            prisma.product.findMany({
+                                where: { AND: productFilters },
+                                take: 12, // LINE Carousel allows up to 12 bubbles max
+                                orderBy: { name: 'asc' }
+                            }),
+                            listActiveBranchCampaigns(branchConfig.branchId),
+                        ]);
 
                         console.log(`Found ${products.length} products`);
 
@@ -441,15 +459,21 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const bubbles = products.map((p: any) => {
-                            const pricing = resolveProductPricing(p);
+                        const bubbles = products.map((p) => {
+                            const pricing = resolveProductBranchPromotionPricing({
+                                product: p,
+                                activeCampaigns,
+                                branchId: branchConfig.branchId,
+                            });
                             return createProductBubble({
                                 id: p.id,
                                 name: p.name,
                                 price: pricing.effectivePrice,
                                 originalPrice: pricing.isOnPromotion ? pricing.regularPrice : undefined,
                                 image: p.images && p.images.length > 0 ? p.images[0] : null,
-                                specifications: p.specifications // Pass specs to enable option flow
+                                specifications: p.specifications, // Pass specs to enable option flow
+                                promotionId: pricing.appliedPromotion?.id,
+                                promotionBadge: pricing.promotionBadge,
                             }, userId, branchConfig.branchCode);
                         });
 
@@ -700,13 +724,19 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const [product, campaign] = await Promise.all([
+                        const [product, explicitCampaign, activeCampaigns] = await Promise.all([
                             prisma.product.findUnique({ where: { id: productId } }),
                             getPromotionForLine(promotionId),
+                            listActiveBranchCampaigns(branchConfig.branchId),
                         ]);
                         if (!product) continue;
 
-                        const pricing = resolveCampaignProductPricing(product, campaign);
+                        const pricing = resolveProductBranchPromotionPricing({
+                            product,
+                            activeCampaigns,
+                            explicitCampaign,
+                            branchId: branchConfig.branchId,
+                        });
                         const appliedPromoId = pricing.appliedPromotion?.id || null;
 
                         let cart = await prisma.cartSession.findUnique({ where: { lineUserId: userId } });
@@ -817,8 +847,16 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             });
                         } else {
                             // 2. All options selected -> Add to Cart
-                            const campaign = await getPromotionForLine(promotionId);
-                            const pricing = resolveCampaignProductPricing(product, campaign);
+                            const [explicitCampaign, activeCampaigns] = await Promise.all([
+                                getPromotionForLine(promotionId),
+                                listActiveBranchCampaigns(branchConfig.branchId),
+                            ]);
+                            const pricing = resolveProductBranchPromotionPricing({
+                                product,
+                                activeCampaigns,
+                                explicitCampaign,
+                                branchId: branchConfig.branchId,
+                            });
                             let finalPrice = pricing.effectivePrice;
                             const selectedOptionsDisplay: any = {};
                             const addonsList: string[] = []; // Legacy support for schema, but we should use 'items' options JSON really

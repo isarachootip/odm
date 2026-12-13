@@ -3,17 +3,22 @@ import { createCarousel, createProductBubble } from "./flex-templates";
 import { getProductBranchAvailability } from "./branch-catalog-service";
 import { getCampaignStatus, resolveCampaignProductPricing } from "./campaign-pricing";
 import { createPromotionCampaignCarousel } from "./promotion-flex";
-import { getPromotionForLine, listPublicLinePromotions } from "./promotion-service";
+import {
+  getPromotionForLine,
+  getUnifiedLinePromotionCatalog,
+} from "./promotion-service";
 
 export async function handlePromotionListCommand(
   branchId: string,
+  userId: string,
+  branchCode: string,
   client: line.messagingApi.MessagingApiClient,
   replyToken: string
 ): Promise<void> {
   if (replyToken === "test-token-12345") return;
 
-  const promotions = await listPublicLinePromotions(branchId);
-  if (promotions.length === 0) {
+  const catalog = await getUnifiedLinePromotionCatalog(branchId);
+  if (!catalog.hasPromotions) {
     await client.replyMessage({
       replyToken,
       messages: [
@@ -26,13 +31,52 @@ export async function handlePromotionListCommand(
     return;
   }
 
-  const carousel = createPromotionCampaignCarousel(promotions);
+  const messages: line.messagingApi.Message[] = [];
+
+  if (catalog.campaigns.length > 0) {
+    messages.push(
+      {
+        type: "text",
+        text: "🔥 โปรโมชันพิเศษสำหรับคุณ กดดูเมนูเพื่อสั่งในราคาโปรโมชันได้เลยครับ 👇",
+      },
+      createPromotionCampaignCarousel(catalog.campaigns)
+    );
+  }
+
+  if (catalog.standaloneProducts.length > 0) {
+    const standaloneBubbles = catalog.standaloneProducts
+      .slice(0, 12)
+      .map(({ product, pricing }) =>
+        createProductBubble(
+          {
+            id: product.id,
+            name: product.name,
+            price: pricing.effectivePrice,
+            originalPrice: pricing.regularPrice,
+            image: product.images.length > 0 ? product.images[0] : null,
+            specifications: product.specifications,
+            promotionBadge: "🔥 สินค้าลดราคาพิเศษ",
+          },
+          userId,
+          branchCode
+        )
+      );
+
+    messages.push(
+      {
+        type: "text",
+        text:
+          catalog.campaigns.length > 0
+            ? "💥 สินค้าลดราคาพิเศษเพิ่มเติม กดสั่งได้เลยครับ 👇"
+            : "🔥 สินค้าโปรโมชันลดราคาพิเศษ กดสั่งได้เลยครับ 👇",
+      },
+      createCarousel(standaloneBubbles) as unknown as line.messagingApi.FlexMessage
+    );
+  }
+
   await client.replyMessage({
     replyToken,
-    messages: [
-      { type: "text", text: "🔥 โปรโมชันพิเศษสำหรับคุณ กดดูเมนูเพื่อสั่งในราคาโปรโมชันได้เลยครับ 👇" },
-      carousel,
-    ],
+    messages,
   });
 }
 
@@ -59,7 +103,12 @@ export async function handleViewPromotionPostback(
   if (status !== "ACTIVE" && status !== "SCHEDULED") {
     await client.replyMessage({
       replyToken,
-      messages: [{ type: "text", text: `ขออภัย โปรโมชัน "${promotion.title}" สิ้นสุดหรือปิดให้บริการแล้วครับ 🙏` }],
+      messages: [
+        {
+          type: "text",
+          text: `ขออภัย โปรโมชัน "${promotion.title}" สิ้นสุดหรือปิดให้บริการแล้วครับ 🙏`,
+        },
+      ],
     });
     return;
   }
@@ -94,7 +143,12 @@ export async function handleViewPromotionPostback(
   if (bubbles.length === 0) {
     await client.replyMessage({
       replyToken,
-      messages: [{ type: "text", text: `ยังไม่มีเมนูที่เปิดจำหน่ายในโปรโมชัน "${promotion.title}" สำหรับสาขานี้ครับ 🙏` }],
+      messages: [
+        {
+          type: "text",
+          text: `ยังไม่มีเมนูที่เปิดจำหน่ายในโปรโมชัน "${promotion.title}" สำหรับสาขานี้ครับ 🙏`,
+        },
+      ],
     });
     return;
   }

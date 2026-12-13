@@ -26,9 +26,17 @@ describe("chatbot campaign-pricing", () => {
     assert.equal(matchesPromotionCommand("Promotion"), true);
     assert.equal(matchesPromotionCommand("promo"), true);
     assert.equal(matchesPromotionCommand("ส่วนลด"), true);
+    assert.equal(matchesPromotionCommand("มีโปรไหม"), true);
+    assert.equal(matchesPromotionCommand("มีโปรโมชั่นมั้ย"), true);
+    assert.equal(matchesPromotionCommand("สินค้าโปรโมชัน"), true);
+    assert.equal(matchesPromotionCommand("เมนูโปรโมชั่น"), true);
+    assert.equal(matchesPromotionCommand("ดูสินค้าโปร"), true);
+    assert.equal(matchesPromotionCommand("ดูเมนู โปรโมชัน"), true);
+    assert.equal(matchesPromotionCommand("สินค้าลดราคา"), true);
 
     assert.equal(matchesPromotionCommand("ข้าวหมูย่างจิ้มแจ่ว"), false);
     assert.equal(matchesPromotionCommand("โปรแกรมเมอร์"), false);
+    assert.equal(matchesPromotionCommand("โปรตีน"), false);
     assert.equal(matchesPromotionCommand("เมนู"), false);
   });
 

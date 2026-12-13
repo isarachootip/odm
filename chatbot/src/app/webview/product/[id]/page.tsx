@@ -1,7 +1,13 @@
 import { prisma } from "../../../../lib/db";
-import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
-import { resolveCampaignProductPricing } from "../../../../lib/campaign-pricing";
-import { getPromotionForLine } from "../../../../lib/promotion-service";
+import {
+  checkProductAvailabilityByBranchCode,
+  resolveBranchIdByCode,
+} from "../../../../lib/branch-catalog-service";
+import { resolveProductBranchPromotionPricing } from "../../../../lib/promotion-catalog-resolver";
+import {
+  getPromotionForLine,
+  listActiveBranchCampaigns,
+} from "../../../../lib/promotion-service";
 import ProductForm from "../../../../components/webview/ProductForm";
 import { notFound } from "next/navigation";
 
@@ -39,16 +45,23 @@ export default async function ProductPage(props: PageProps) {
     );
   }
 
-  const [product, campaign] = await Promise.all([
+  const branchId = await resolveBranchIdByCode(branchCode);
+  const [product, explicitCampaign, activeCampaigns] = await Promise.all([
     prisma.product.findUnique({ where: { id } }),
     getPromotionForLine(promotionId),
+    listActiveBranchCampaigns(branchId),
   ]);
 
   if (!product) {
     notFound();
   }
 
-  const pricing = resolveCampaignProductPricing(product, campaign);
+  const pricing = resolveProductBranchPromotionPricing({
+    product,
+    activeCampaigns,
+    explicitCampaign,
+    branchId,
+  });
 
   return (
     <ProductForm
