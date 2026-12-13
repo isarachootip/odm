@@ -586,57 +586,13 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
 
 
                 if (action === "select_order_type") {
-                    const orderType = params.get("type"); // 'normal' or 'preorder'
-                    
                     try {
-                        let isPreorder = false;
-                        let preorderDateTime = null;
-
-                        if (orderType === "preorder") {
-                            isPreorder = true;
-                            // @ts-ignore
-                            preorderDateTime = event.postback.params?.datetime;
-
-                            // Validate time window: 11:00-13:00 or 15:30-17:00
-                            if (preorderDateTime && typeof preorderDateTime === 'string') {
-                                const timeMatch = preorderDateTime.match(/T(\d{1,2}):(\d{1,2})/i);
-                                if (timeMatch) {
-                                    const h = parseInt(timeMatch[1], 10);
-                                    const m = parseInt(timeMatch[2], 10);
-                                    const totalMinutes = h * 60 + m;
-
-                                    // Slot 1: 11:00 - 13:00 (660 to 780 minutes)
-                                    // Slot 2: 15:30 - 17:00 (930 to 1020 minutes)
-                                    const isInSlot1 = totalMinutes >= 11 * 60 && totalMinutes <= 13 * 60;
-                                    const isInSlot2 = totalMinutes >= (15 * 60 + 30) && totalMinutes <= 17 * 60;
-
-                                    if (!isInSlot1 && !isInSlot2) {
-                                        const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-                                        const { createOrderTypeSelectionBubble } = require('../../../../lib/flex-templates');
-                                        const bubble = createOrderTypeSelectionBubble();
-
-                                        await client.replyMessage({
-                                            replyToken: replyToken,
-                                            messages: [
-                                                {
-                                                    type: "text",
-                                                    text: `⚠️ เวลาที่คุณเลือก (${timeStr} น.) อยู่นอกช่วงเวลาเปิดรับสินค้าสั่งจองล่วงหน้าค่ะ\n\n⏰ ทางร้านเปิดรับ 2 ช่วงเวลา:\n• รอบที่ 1: 11:00 - 13:00 น.\n• รอบที่ 2: 15:30 - 17:00 น.\n\nกรุณากดเลือกวันและเวลานัดรับใหม่อีกครั้งนะคะ 👇`
-                                                },
-                                                bubble as any
-                                            ]
-                                        });
-                                        continue;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Update CartSession
-                        let cart = await prisma.cartSession.findUnique({ where: { lineUserId: userId } });
+                        // Pre-order is disabled: always treat as normal order and show active categories
+                        const cart = await prisma.cartSession.findUnique({ where: { lineUserId: userId } });
                         if (cart) {
                             const tempData: any = cart.tempData ? (typeof cart.tempData === 'object' ? cart.tempData : JSON.parse(cart.tempData as string)) : {};
-                            tempData.isPreorder = isPreorder;
-                            tempData.preorderDateTime = preorderDateTime;
+                            tempData.isPreorder = false;
+                            tempData.preorderDateTime = null;
 
                             await prisma.cartSession.update({
                                 where: { lineUserId: userId },
@@ -647,88 +603,28 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                                 data: {
                                     lineUserId: userId,
                                     items: [],
-                                    tempData: { isPreorder, preorderDateTime },
+                                    tempData: { isPreorder: false, preorderDateTime: null },
                                     branchCode: branchConfig.branchCode
                                 }
                             });
                         }
 
-                        // Fetch categories
-                        console.log("Fetching categories for order type:", orderType);
-                        
-                        // Condition for Preorder category
-                        const preorderCondition = {
-                            OR: [
-                                { name: { contains: "ล่วงหน้า" } },
-                                { name: { contains: "จอง" } },
-                                { name: { contains: "preorder", mode: "insensitive" as const } }
-                            ]
-                        };
-
-                        const productCountFilters: Prisma.ProductWhereInput[] = [
-                            buildActiveProductBranchWhere(branchConfig.branchId),
-                        ];
-                        if (isPreorder && preorderDateTime) {
-                            const datePart = typeof preorderDateTime === 'string' ? preorderDateTime.substring(0, 10) : '';
-                            const dayOfWeek = datePart ? new Date(datePart + 'T12:00:00Z').getUTCDay() : new Date().getUTCDay();
-
-                            productCountFilters.push({
-                                OR: [
-                                    { availableDays: { equals: [] } },
-                                    { availableDays: { has: dayOfWeek } }
-                                ]
-                            });
-                        }
-
-                        let categories = await prisma.category.findMany({
-                            where: {
-                                AND: [
-                                    buildActiveCategoryBranchWhere(branchConfig.branchId),
-                                    isPreorder ? preorderCondition : { NOT: preorderCondition },
-                                ],
-                            },
-                            include: {
-                                _count: { 
-                                    select: { 
-                                        Product: {
-                                            where: { AND: productCountFilters }
-                                        } 
-                                    } 
-                                }
-                            },
-                            orderBy: { name: 'asc' }
-                        });
-                        
-                        if (categories.length === 0) {
+                        const carousel = await buildBranchCategoriesCarousel(branchConfig.branchId);
+                        if (!carousel) {
                             await client.replyMessage({
                                 replyToken: replyToken,
-                                messages: [{ type: "text", text: `ยังไม่มีหมวดหมู่สินค้าสำหรับออเดอร์ประเภทนี้ค่ะ` }]
+                                messages: [{ type: "text", text: "ยังไม่มีหมวดหมู่สินค้าที่เปิดจำหน่ายในขณะนี้ค่ะ" }]
                             });
                             continue;
                         }
 
-                        const { createCategoryBubble, createCarousel } = require('../../../../lib/flex-templates');
-                        const bubbles = categories.map((c) => {
-                            return createCategoryBubble({
-                                name: c.name,
-                                image: c.image,
-                                count: c._count.Product
-                            });
-                        });
-                        const carousel = createCarousel(bubbles);
-
-                        const replyMsg = isPreorder 
-                            ? `รับออเดอร์ล่วงหน้าสำหรับ: ${preorderDateTime?.replace('T', ' ')}\nเลือกหมวดหมู่สินค้าด้านล่างได้เลยค่ะ 👇`
-                            : `เลือกหมวดหมู่สินค้าด้านล่างได้เลยค่ะ 👇`;
-
                         await client.replyMessage({
                             replyToken: replyToken,
                             messages: [
-                                { type: "text", text: replyMsg },
+                                { type: "text", text: "เลือกหมวดหมู่สินค้าด้านล่างได้เลยค่ะ 👇" },
                                 carousel as any
                             ]
                         });
-
                     } catch (e) {
                         console.error("Error in select_order_type:", e);
                     }
