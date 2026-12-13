@@ -97,6 +97,11 @@ model Order {
   trackingNumber    String?
   labelPrintedAt    DateTime?
   orderNumber       String?     @unique
+  packagingFee      Decimal     @default(0)
+  deliveryFee       Decimal     @default(0)
+  riderName         String?
+  riderPhone        String?
+  riderStatus       String?     @default("PENDING")
   User              User?       @relation(fields: [userId], references: [id])
   items             OrderItem[]
   review            Review?
@@ -310,6 +315,29 @@ model ShopConfig {
   openTime          String?
   closeTime         String?
   logoUrl           String?
+
+  // 1. ทานที่ร้าน (Dine-In Settings)
+  isDineInEnabled       Boolean  @default(false)
+  isTableBookingEnabled Boolean  @default(false)
+
+  // 2. สั่งกลับบ้าน (Take Home / Packaging Fee)
+  isTakeawayEnabled     Boolean  @default(true)
+  packagingFeeType      String   @default("PER_ORDER") // "PER_ORDER", "PER_ITEM", "FREE"
+  packagingFeeAmount    Decimal  @default(0)
+  freePackagingMinOrder Decimal? @default(0)
+
+  // 3. เดลิเวอรี (Delivery & Rider Settings)
+  isDeliveryEnabled     Boolean  @default(true)
+  deliveryFeeFlat       Decimal  @default(50)
+  freeDeliveryThreshold Decimal? @default(1000)
+  riderDispatchMode     String   @default("INTERNAL_LINE") // "INTERNAL_LINE", "MANUAL"
+  riderLineGroupId      String?
+
+  // 4. สั่งจองล่วงหน้า (Pre-order Settings)
+  isPreorderEnabled     Boolean  @default(true)
+  preorderMinDaysAhead  Int      @default(1)
+  preorderMaxDaysAhead  Int      @default(7)
+
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 }

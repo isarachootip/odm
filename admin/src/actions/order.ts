@@ -70,6 +70,23 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             return { error: "Cart is empty" };
         }
 
+        // Validate Preorder Time Slots
+        if (shipping.isPreorder && shipping.preorderDateTime) {
+            const timeMatch = shipping.preorderDateTime.match(/T(\d{1,2}):(\d{1,2})/i);
+            if (timeMatch) {
+                const h = parseInt(timeMatch[1], 10);
+                const m = parseInt(timeMatch[2], 10);
+                const totalMinutes = h * 60 + m;
+
+                const isInSlot1 = totalMinutes >= 11 * 60 && totalMinutes <= 13 * 60;
+                const isInSlot2 = totalMinutes >= (15 * 60 + 30) && totalMinutes <= 17 * 60;
+
+                if (!isInSlot1 && !isInSlot2) {
+                    return { error: "เวลานัดรับสินค้าสั่งจองล่วงหน้าต้องอยู่ในช่วง 11:00 - 13:00 น. หรือ 15:30 - 17:00 น." };
+                }
+            }
+        }
+
         // 1. Fetch products
         const productIds = items.map((item) => item.id);
         const dbProducts = await prisma.product.findMany({
@@ -139,8 +156,48 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             });
         }
 
-        // No Shipping Cost for simple Cafe logic
-        // But if needed, can add logic here. For now, keep it simple (= Total)
+        // Fetch ShopConfig for fulfillment rules
+        const shopConfig = await prisma.shopConfig.findFirst();
+
+        if (shipping.deliveryType === "DINE_IN" && shopConfig && !shopConfig.isDineInEnabled) {
+            return { error: "ขออภัย ทางร้านปิดให้บริการทานที่ร้านชั่วคราว" };
+        }
+        if (shipping.deliveryType === "TAKEAWAY" && shopConfig && !shopConfig.isTakeawayEnabled) {
+            return { error: "ขออภัย ทางร้านปิดให้บริการสั่งกลับบ้านชั่วคราว" };
+        }
+        if (shipping.deliveryType === "DELIVERY" && shopConfig && !shopConfig.isDeliveryEnabled) {
+            return { error: "ขออภัย ทางร้านปิดให้บริการจัดส่งชั่วคราว" };
+        }
+
+        // Calculate Packaging Fee (Takeaway)
+        let packagingFee = 0;
+        if (shipping.deliveryType === "TAKEAWAY" && shopConfig) {
+            const minFree = Number(shopConfig.freePackagingMinOrder || 0);
+            if (minFree > 0 && total >= minFree) {
+                packagingFee = 0;
+            } else {
+                const feeAmount = Number(shopConfig.packagingFeeAmount || 0);
+                if (shopConfig.packagingFeeType === "PER_ITEM") {
+                    const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
+                    packagingFee = feeAmount * totalQty;
+                } else if (shopConfig.packagingFeeType === "PER_ORDER") {
+                    packagingFee = feeAmount;
+                }
+            }
+        }
+
+        // Calculate Delivery Fee (Delivery)
+        let deliveryFee = 0;
+        if (shipping.deliveryType === "DELIVERY") {
+            const freeThreshold = Number(shopConfig?.freeDeliveryThreshold ?? 1000);
+            if (freeThreshold > 0 && total >= freeThreshold) {
+                deliveryFee = 0;
+            } else {
+                deliveryFee = Number(shopConfig?.deliveryFeeFlat ?? 50);
+            }
+        }
+
+        const grandTotal = total + packagingFee + deliveryFee;
 
         // In the admin dashboard, we will default custom orders to ODM for now
         // Can be expanded to pass branch via UI later
@@ -171,7 +228,9 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             lineUserId: autoLineUserId || undefined,
             orderNumber: customOrderNumber,
             status: "PENDING",
-            total: total,
+            total: grandTotal,
+            packagingFee: packagingFee,
+            deliveryFee: deliveryFee,
             branchId: branch?.id || undefined,
             customerName: shipping.customerName,
             customerPhone: shipping.customerPhone,

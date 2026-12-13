@@ -17,7 +17,23 @@ export default function CheckoutPage() {
     const router = useRouter();
     const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [shopConfig, setShopConfig] = useState<any>(null);
     const [deliveryType, setDeliveryType] = useState<"PICKUP" | "TAKEAWAY" | "DELIVERY" | "DINE_IN">("PICKUP");
+
+    useEffect(() => {
+        fetch('/api/admin/shop-config')
+            .then(res => res.json())
+            .then(data => {
+                if (data && !data.error) {
+                    setShopConfig(data);
+                    // If DINE_IN was default but disabled, fallback to PICKUP
+                    if (data.isDineInEnabled === false && deliveryType === "DINE_IN") {
+                        setDeliveryType("PICKUP");
+                    }
+                }
+            })
+            .catch(err => console.error("Failed to load shop config:", err));
+    }, []);
 
     // Pre-order detection
     const preorderItems = items.filter(item => 
@@ -51,6 +67,16 @@ export default function CheckoutPage() {
         return allowedDays.includes(selectedDay);
     };
 
+    const isPreorderTimeValid = () => {
+        if (!hasPreorderItems) return true;
+        if (!preorderTime) return false;
+        const [h, m] = preorderTime.split(":").map(Number);
+        const totalMinutes = h * 60 + m;
+        const isInSlot1 = totalMinutes >= 11 * 60 && totalMinutes <= 13 * 60;
+        const isInSlot2 = totalMinutes >= (15 * 60 + 30) && totalMinutes <= 17 * 60;
+        return isInSlot1 || isInSlot2;
+    };
+
     const [reservationDate, setReservationDate] = useState(new Date().toISOString().split('T')[0]);
     const [reservationTimeSlot, setReservationTimeSlot] = useState("");
     const [availableTables, setAvailableTables] = useState<DiningTable[]>([]);
@@ -73,16 +99,40 @@ export default function CheckoutPage() {
         }
     }, [deliveryType, reservationDate, reservationTimeSlot]);
 
-    // Shipping Cost: Free for Dine-in, Pickup, and Takeaway; Delivery is 50฿ (or free if > 1000฿)
-    const shippingCost = deliveryType === "DELIVERY" ? (cartTotal > 1000 ? 0 : 50) : 0;
-    const total = cartTotal + shippingCost;
+    // Dynamic Packaging Fee Calculation
+    const calculatePackagingFee = () => {
+        if (deliveryType !== "TAKEAWAY" || !shopConfig) return 0;
+        const minFree = Number(shopConfig.freePackagingMinOrder || 0);
+        if (minFree > 0 && cartTotal >= minFree) return 0;
+
+        const feeAmount = Number(shopConfig.packagingFeeAmount || 0);
+        if (shopConfig.packagingFeeType === "PER_ITEM") {
+            const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
+            return feeAmount * totalQty;
+        } else if (shopConfig.packagingFeeType === "PER_ORDER") {
+            return feeAmount;
+        }
+        return 0;
+    };
+
+    // Dynamic Shipping Cost Calculation
+    const calculateShippingCost = () => {
+        if (deliveryType !== "DELIVERY") return 0;
+        const threshold = Number(shopConfig?.freeDeliveryThreshold ?? 1000);
+        if (threshold > 0 && cartTotal >= threshold) return 0;
+        return Number(shopConfig?.deliveryFeeFlat ?? 50);
+    };
+
+    const packagingFee = calculatePackagingFee();
+    const shippingCost = calculateShippingCost();
+    const total = cartTotal + packagingFee + shippingCost;
 
     const handlePlaceOrder = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setIsProcessing(true);
         setError(null);
 
-        // Preorder date validation
+        // Preorder date & time validation
         if (hasPreorderItems) {
             if (!preorderDate || !preorderTime) {
                 setError("กรุณาระบุวันและเวลานัดรับสินค้าสั่งจองล่วงหน้า");
@@ -94,6 +144,11 @@ export default function CheckoutPage() {
                 const thaiDays = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
                 const allowedNames = allowedDays.map(d => thaiDays[d]).join(", ");
                 setError(`กรุณาเลือกวันนัดรับให้ตรงกับวันเปิดจำหน่ายสินค้า (สินค้าเปิดขายเฉพาะวัน: ${allowedNames})`);
+                setIsProcessing(false);
+                return;
+            }
+            if (!isPreorderTimeValid()) {
+                setError("เวลานัดรับสินค้าสั่งจองล่วงหน้าต้องอยู่ในช่วง 11:00 - 13:00 น. หรือ 15:30 - 17:00 น.");
                 setIsProcessing(false);
                 return;
             }
@@ -194,23 +249,32 @@ export default function CheckoutPage() {
 
                                 <div className="space-y-3 pt-2">
                                     <label className="text-sm font-medium">วิธีการรับสินค้า</label>
-                                    <div className="flex flex-wrap gap-4">
-                                        <label className="flex items-center gap-2 border p-3 rounded-lg cursor-pointer hover:bg-gray-50 flex-1 min-w-[120px]">
-                                            <input type="radio" name="deliveryType" value="PICKUP" defaultChecked onChange={() => setDeliveryType("PICKUP")} />
+                                    <div className="flex flex-wrap gap-3">
+                                        <label className={`flex items-center gap-2 border p-3 rounded-lg cursor-pointer transition-all flex-1 min-w-[120px] ${deliveryType === "PICKUP" ? "border-orange-500 bg-orange-50/50 font-medium" : "hover:bg-gray-50"}`}>
+                                            <input type="radio" name="deliveryType" value="PICKUP" checked={deliveryType === "PICKUP"} onChange={() => setDeliveryType("PICKUP")} />
                                             <span>รับเอง (Pick up)</span>
                                         </label>
-                                        <label className="flex items-center gap-2 border p-3 rounded-lg cursor-pointer hover:bg-gray-50 flex-1 min-w-[120px]">
-                                            <input type="radio" name="deliveryType" value="TAKEAWAY" onChange={() => setDeliveryType("TAKEAWAY")} />
-                                            <span>Takehome</span>
-                                        </label>
-                                        <label className="flex items-center gap-2 border p-3 rounded-lg cursor-pointer hover:bg-gray-50 flex-1 min-w-[120px]">
-                                            <input type="radio" name="deliveryType" value="DELIVERY" onChange={() => setDeliveryType("DELIVERY")} />
-                                            <span>จัดส่ง (Delivery)</span>
-                                        </label>
-                                        <label className="flex items-center gap-2 border p-3 rounded-lg cursor-pointer hover:bg-gray-50 flex-1 min-w-[120px] bg-orange-50 border-orange-200">
-                                            <input type="radio" name="deliveryType" value="DINE_IN" onChange={() => setDeliveryType("DINE_IN")} />
-                                            <span className="font-semibold text-orange-700">ทานที่ร้าน (Dine-in)</span>
-                                        </label>
+
+                                        {(shopConfig?.isTakeawayEnabled ?? true) && (
+                                            <label className={`flex items-center gap-2 border p-3 rounded-lg cursor-pointer transition-all flex-1 min-w-[120px] ${deliveryType === "TAKEAWAY" ? "border-emerald-500 bg-emerald-50/50 font-medium" : "hover:bg-gray-50"}`}>
+                                                <input type="radio" name="deliveryType" value="TAKEAWAY" checked={deliveryType === "TAKEAWAY"} onChange={() => setDeliveryType("TAKEAWAY")} />
+                                                <span>Takehome {packagingFee > 0 ? `(+฿${packagingFee})` : ''}</span>
+                                            </label>
+                                        )}
+
+                                        {(shopConfig?.isDeliveryEnabled ?? true) && (
+                                            <label className={`flex items-center gap-2 border p-3 rounded-lg cursor-pointer transition-all flex-1 min-w-[120px] ${deliveryType === "DELIVERY" ? "border-blue-500 bg-blue-50/50 font-medium" : "hover:bg-gray-50"}`}>
+                                                <input type="radio" name="deliveryType" value="DELIVERY" checked={deliveryType === "DELIVERY"} onChange={() => setDeliveryType("DELIVERY")} />
+                                                <span>จัดส่ง (Delivery)</span>
+                                            </label>
+                                        )}
+
+                                        {shopConfig?.isDineInEnabled && (
+                                            <label className={`flex items-center gap-2 border p-3 rounded-lg cursor-pointer transition-all flex-1 min-w-[120px] ${deliveryType === "DINE_IN" ? "border-orange-500 bg-orange-100/70 font-semibold text-orange-800" : "bg-orange-50/40 border-orange-200"}`}>
+                                                <input type="radio" name="deliveryType" value="DINE_IN" checked={deliveryType === "DINE_IN"} onChange={() => setDeliveryType("DINE_IN")} />
+                                                <span>ทานที่ร้าน (Dine-in)</span>
+                                            </label>
+                                        )}
                                     </div>
                                 </div>
 
@@ -236,7 +300,7 @@ export default function CheckoutPage() {
                                                 />
                                             </div>
                                             <div className="space-y-2">
-                                                <label className="text-xs font-semibold text-slate-700">เวลานัดรับ *</label>
+                                                <label className="text-xs font-semibold text-slate-700">เวลานัดรับ * (11:00-13:00, 15:30-17:00)</label>
                                                 <input 
                                                     required 
                                                     type="time" 
@@ -247,6 +311,12 @@ export default function CheckoutPage() {
                                             </div>
                                         </div>
 
+                                        {preorderTime && !isPreorderTimeValid() && (
+                                            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
+                                                ⚠️ เวลานัดรับสินค้าสั่งจองล่วงหน้าต้องอยู่ในช่วง 11:00 - 13:00 น. หรือ 15:30 - 17:00 น.
+                                            </div>
+                                        )}
+
                                         {preorderDate && (() => {
                                             const selectedDay = new Date(preorderDate).getDay();
                                             const isValid = allowedDays.includes(selectedDay);
@@ -254,7 +324,7 @@ export default function CheckoutPage() {
                                                 const thaiDays = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
                                                 const allowedNames = allowedDays.map(d => thaiDays[d]).join(", ");
                                                 return (
-                                                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-755 text-xs font-medium">
+                                                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
                                                         ⚠️ วันนัดรับไม่ตรงกับวันเปิดขายสินค้าชิ้นนี้ (เปิดขายเฉพาะวัน: {allowedNames})
                                                     </div>
                                                 );
@@ -304,18 +374,10 @@ export default function CheckoutPage() {
                                                 <label className="text-sm font-medium text-slate-700">เวลา (Time Slot)</label>
                                                 <select required name="reservationTimeSlot" value={reservationTimeSlot} onChange={(e) => setReservationTimeSlot(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm">
                                                     <option value="">เลือกเวลา...</option>
-                                                    <option value="08:00 - 09:00">08:00 - 09:00</option>
-                                                    <option value="09:00 - 10:00">09:00 - 10:00</option>
-                                                    <option value="10:00 - 11:00">10:00 - 11:00</option>
                                                     <option value="11:00 - 12:00">11:00 - 12:00</option>
                                                     <option value="12:00 - 13:00">12:00 - 13:00</option>
-                                                    <option value="13:00 - 14:00">13:00 - 14:00</option>
-                                                    <option value="14:00 - 15:00">14:00 - 15:00</option>
-                                                    <option value="15:00 - 16:00">15:00 - 16:00</option>
+                                                    <option value="15:30 - 16:30">15:30 - 16:30</option>
                                                     <option value="16:00 - 17:00">16:00 - 17:00</option>
-                                                    <option value="17:00 - 18:00">17:00 - 18:00</option>
-                                                    <option value="18:00 - 19:00">18:00 - 19:00</option>
-                                                    <option value="19:00 - 20:00">19:00 - 20:00</option>
                                                 </select>
                                             </div>
                                         </div>
@@ -396,13 +458,23 @@ export default function CheckoutPage() {
                         {/* Costs */}
                         <div className="space-y-2 text-sm">
                             <div className="flex justify-between">
-                                <span className="text-muted-foreground">Subtotal</span>
+                                <span className="text-muted-foreground">Subtotal (ค่าสินค้า)</span>
                                 <span>฿{cartTotal.toLocaleString()}</span>
                             </div>
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">Shipping</span>
-                                <span>{shippingCost === 0 ? "Free" : `฿${shippingCost.toLocaleString()}`}</span>
-                            </div>
+
+                            {deliveryType === "TAKEAWAY" && packagingFee > 0 && (
+                                <div className="flex justify-between text-emerald-700">
+                                    <span>Packaging Fee (ค่ากล่อง/บรรจุภัณฑ์)</span>
+                                    <span>+฿{packagingFee.toLocaleString()}</span>
+                                </div>
+                            )}
+
+                            {deliveryType === "DELIVERY" && (
+                                <div className="flex justify-between text-blue-700">
+                                    <span>Delivery Fee (ค่าจัดส่ง)</span>
+                                    <span>{shippingCost === 0 ? "Free (ส่งฟรี)" : `+฿${shippingCost.toLocaleString()}`}</span>
+                                </div>
+                            )}
                         </div>
 
                         <div className="h-px bg-border my-4" />

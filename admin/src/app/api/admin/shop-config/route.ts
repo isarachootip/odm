@@ -18,6 +18,24 @@ export async function POST(request: Request): Promise<NextResponse> {
             openTime: data.openTime ?? null,
             closeTime: data.closeTime ?? null,
             logoUrl: data.logoUrl ?? null,
+            // Dine-in
+            isDineInEnabled: data.isDineInEnabled ?? false,
+            isTableBookingEnabled: data.isTableBookingEnabled ?? false,
+            // Takeaway
+            isTakeawayEnabled: data.isTakeawayEnabled ?? true,
+            packagingFeeType: data.packagingFeeType ?? "PER_ORDER",
+            packagingFeeAmount: data.packagingFeeAmount !== undefined ? data.packagingFeeAmount : 0,
+            freePackagingMinOrder: data.freePackagingMinOrder !== undefined ? data.freePackagingMinOrder : 0,
+            // Delivery
+            isDeliveryEnabled: data.isDeliveryEnabled ?? true,
+            deliveryFeeFlat: data.deliveryFeeFlat !== undefined ? data.deliveryFeeFlat : 50,
+            freeDeliveryThreshold: data.freeDeliveryThreshold !== undefined ? data.freeDeliveryThreshold : 1000,
+            riderDispatchMode: data.riderDispatchMode ?? "INTERNAL_LINE",
+            riderLineGroupId: data.riderLineGroupId ?? null,
+            // Pre-order
+            isPreorderEnabled: data.isPreorderEnabled ?? true,
+            preorderMinDaysAhead: data.preorderMinDaysAhead !== undefined ? Number(data.preorderMinDaysAhead) : 1,
+            preorderMaxDaysAhead: data.preorderMaxDaysAhead !== undefined ? Number(data.preorderMaxDaysAhead) : 7,
         };
 
         const config = await prisma.shopConfig.findFirst();

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useTransition, useRef } from 'react';
-import { updateShopConfig } from '@/actions/shop-config';
 import Image from 'next/image';
+import { Utensils, ShoppingBag, Truck, Calendar, Store, Clock, AlertCircle } from 'lucide-react';
 
 interface ShopConfigProps {
     initialConfig: {
@@ -12,6 +12,24 @@ interface ShopConfigProps {
         openTime: string | null;
         closeTime: string | null;
         logoUrl: string | null;
+        // 1. Dine-In
+        isDineInEnabled?: boolean;
+        isTableBookingEnabled?: boolean;
+        // 2. Takeaway
+        isTakeawayEnabled?: boolean;
+        packagingFeeType?: string;
+        packagingFeeAmount?: any;
+        freePackagingMinOrder?: any;
+        // 3. Delivery
+        isDeliveryEnabled?: boolean;
+        deliveryFeeFlat?: any;
+        freeDeliveryThreshold?: any;
+        riderDispatchMode?: string;
+        riderLineGroupId?: string | null;
+        // 4. Pre-order
+        isPreorderEnabled?: boolean;
+        preorderMinDaysAhead?: number;
+        preorderMaxDaysAhead?: number;
     };
 }
 
@@ -28,6 +46,28 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
     const [logoUrl, setLogoUrl] = useState(initialConfig.logoUrl || null);
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // 1. Dine-in states
+    const [isDineInEnabled, setIsDineInEnabled] = useState(initialConfig.isDineInEnabled ?? false);
+    const [isTableBookingEnabled, setIsTableBookingEnabled] = useState(initialConfig.isTableBookingEnabled ?? false);
+
+    // 2. Takeaway states
+    const [isTakeawayEnabled, setIsTakeawayEnabled] = useState(initialConfig.isTakeawayEnabled ?? true);
+    const [packagingFeeType, setPackagingFeeType] = useState(initialConfig.packagingFeeType || "PER_ORDER");
+    const [packagingFeeAmount, setPackagingFeeAmount] = useState(Number(initialConfig.packagingFeeAmount || 0));
+    const [freePackagingMinOrder, setFreePackagingMinOrder] = useState(Number(initialConfig.freePackagingMinOrder || 0));
+
+    // 3. Delivery states
+    const [isDeliveryEnabled, setIsDeliveryEnabled] = useState(initialConfig.isDeliveryEnabled ?? true);
+    const [deliveryFeeFlat, setDeliveryFeeFlat] = useState(Number(initialConfig.deliveryFeeFlat ?? 50));
+    const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(Number(initialConfig.freeDeliveryThreshold ?? 1000));
+    const [riderDispatchMode, setRiderDispatchMode] = useState(initialConfig.riderDispatchMode || "INTERNAL_LINE");
+    const [riderLineGroupId, setRiderLineGroupId] = useState(initialConfig.riderLineGroupId || "");
+
+    // 4. Pre-order states
+    const [isPreorderEnabled, setIsPreorderEnabled] = useState(initialConfig.isPreorderEnabled ?? true);
+    const [preorderMinDaysAhead, setPreorderMinDaysAhead] = useState(initialConfig.preorderMinDaysAhead ?? 1);
+    const [preorderMaxDaysAhead, setPreorderMaxDaysAhead] = useState(initialConfig.preorderMaxDaysAhead ?? 7);
 
     const [isPending, startTransition] = useTransition();
 
@@ -74,7 +114,25 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                         isScheduleEnabled,
                         openTime,
                         closeTime,
-                        logoUrl
+                        logoUrl,
+                        // 1. Dine-In
+                        isDineInEnabled,
+                        isTableBookingEnabled,
+                        // 2. Takeaway
+                        isTakeawayEnabled,
+                        packagingFeeType,
+                        packagingFeeAmount: Number(packagingFeeAmount),
+                        freePackagingMinOrder: Number(freePackagingMinOrder),
+                        // 3. Delivery
+                        isDeliveryEnabled,
+                        deliveryFeeFlat: Number(deliveryFeeFlat),
+                        freeDeliveryThreshold: Number(freeDeliveryThreshold),
+                        riderDispatchMode,
+                        riderLineGroupId,
+                        // 4. Pre-order
+                        isPreorderEnabled,
+                        preorderMinDaysAhead: Number(preorderMinDaysAhead),
+                        preorderMaxDaysAhead: Number(preorderMaxDaysAhead)
                     })
                 });
 
@@ -85,7 +143,6 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                 }
 
                 alert('บันทึกการตั้งค่าเรียบร้อยแล้ว');
-                // Reload page to update Navbar logo
                 window.location.reload();
             } catch (error: any) {
                 console.error(error);
@@ -95,21 +152,41 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
     };
 
     return (
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100 max-w-2xl">
-            <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
-                📢 ตั้งค่าร้านค้า (Shop Settings)
-            </h2>
+        <div className="space-y-8 max-w-4xl pb-16">
+            {/* Header & Master Actions */}
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                        <Store className="w-6 h-6 text-orange-600" />
+                        ตั้งค่าร้านค้าและบริการรับออเดอร์ (Store & Service Settings)
+                    </h2>
+                    <p className="text-sm text-gray-500 mt-1">
+                        จัดการเปิด-ปิดประเภทการสั่งอาหาร ค่ากล่อง ค่าจัดส่ง และเงื่อนไขการสั่งล่วงหน้า
+                    </p>
+                </div>
+                <button
+                    onClick={handleSave}
+                    disabled={isPending}
+                    className="bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-6 rounded-lg shadow-sm transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                    {isPending ? 'กำลังบันทึก...' : '💾 บันทึกการเปลี่ยนแปลง'}
+                </button>
+            </div>
 
-            <div className="space-y-8">
-                {/* Logo Section */}
-                <div className="space-y-4">
-                    <div className="font-medium text-gray-900">🖼️ โลโก้ร้านค้า (Shop Logo)</div>
-                    <div className="flex items-center gap-6">
-                        <div className="relative w-24 h-24 border border-gray-200 rounded-full overflow-hidden bg-gray-50 flex items-center justify-center">
+            {/* Logo & Basic Info */}
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-6">
+                <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2 border-b pb-3">
+                    🖼️ โลโก้และเวลาเปิดทำการ (General Info)
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Logo Section */}
+                    <div className="flex items-center gap-5 p-4 bg-gray-50 rounded-lg border border-gray-100">
+                        <div className="relative w-20 h-20 border border-gray-300 rounded-full overflow-hidden bg-white flex items-center justify-center flex-shrink-0">
                             {logoUrl ? (
                                 <Image src={logoUrl} alt="Shop Logo" fill className="object-cover" />
                             ) : (
-                                <span className="text-gray-400 text-sm">No Logo</span>
+                                <span className="text-gray-400 text-xs text-center px-1">No Logo</span>
                             )}
                         </div>
                         <div>
@@ -121,108 +198,343 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                                 onChange={handleLogoUpload}
                             />
                             <button
+                                type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 disabled={isUploading}
-                                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md text-sm font-medium transition-colors"
+                                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 rounded-md text-xs font-semibold shadow-sm transition-colors"
                             >
-                                {isUploading ? 'กำลังอัปโหลด...' : 'เปลี่ยนโลโก้ (Change Logo)'}
+                                {isUploading ? 'กำลังอัปโหลด...' : 'เปลี่ยนโลโก้'}
                             </button>
-                            <p className="text-xs text-gray-500 mt-2">รองรับไฟล์ JPG, PNG ขนาดไม่เกิน 5MB</p>
+                            <p className="text-[11px] text-gray-500 mt-1.5">รองรับ JPG, PNG สูงสุด 5MB</p>
+                        </div>
+                    </div>
+
+                    {/* Opening Hours Section */}
+                    <div className="p-4 bg-gray-50 rounded-lg border border-gray-100 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold text-gray-800 flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 text-blue-600" />
+                                เวลาเปิด-ปิดอัตโนมัติ
+                            </span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isScheduleEnabled}
+                                    onChange={(e) => setIsScheduleEnabled(e.target.checked)}
+                                />
+                                <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                            </label>
+                        </div>
+                        <div className={`grid grid-cols-2 gap-3 transition-opacity ${isScheduleEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                            <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาเปิด</label>
+                                <input
+                                    type="time"
+                                    value={openTime}
+                                    onChange={(e) => setOpenTime(e.target.value)}
+                                    className="w-full p-2 text-sm border border-gray-300 rounded-md bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาปิด</label>
+                                <input
+                                    type="time"
+                                    value={closeTime}
+                                    onChange={(e) => setCloseTime(e.target.value)}
+                                    className="w-full p-2 text-sm border border-gray-300 rounded-md bg-white"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <hr className="border-gray-100" />
-
-                {/* Section 1: Opening Hours */}
-                <div className="space-y-4">
-                    <div className="flex items-center justify-between p-4 bg-blue-50/50 rounded-lg border border-blue-100">
+                {/* Busy Mode Section */}
+                <div className="p-4 bg-red-50/70 rounded-lg border border-red-200 space-y-3">
+                    <div className="flex items-center justify-between">
                         <div>
-                            <div className="font-medium text-gray-900 flex items-center gap-2">
-                                🕒 เวลาเปิด-ปิดอัตโนมัติ (Auto Schedule)
+                            <div className="font-semibold text-red-900 flex items-center gap-1.5 text-sm">
+                                <AlertCircle className="w-4 h-4 text-red-600" />
+                                Busy Mode (โหมดร้านยุ่ง / พักรับออเดอร์ชั่วคราว)
                             </div>
-                            <div className="text-sm text-gray-500">
-                                ระบบจะแจ้งเตือนลูกค้าอัตโนมัติหากทักมานอกเวลาทำการ
+                            <div className="text-xs text-red-700 mt-0.5">
+                                ปิดรับออเดอร์ทุกช่องทางชั่วคราวเมื่อร้านมีลูกค้าหน้าร้านจำนวนมาก
                             </div>
                         </div>
                         <label className="relative inline-flex items-center cursor-pointer">
                             <input
                                 type="checkbox"
                                 className="sr-only peer"
-                                checked={isScheduleEnabled}
-                                onChange={(e) => setIsScheduleEnabled(e.target.checked)}
+                                checked={isBusyMode}
+                                onChange={(e) => setIsBusyMode(e.target.checked)}
                             />
-                            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                            <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
                         </label>
                     </div>
-
-                    <div className={`grid grid-cols-2 gap-4 transition-all duration-200 ${isScheduleEnabled ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
+                    {isBusyMode && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">เวลาเปิด (Open)</label>
-                            <input
-                                type="time"
-                                value={openTime}
-                                onChange={(e) => setOpenTime(e.target.value)}
-                                className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
+                            <label className="block text-xs font-medium text-red-900 mb-1">ข้อความแจ้งลูกค้าอัตโนมัติ</label>
+                            <textarea
+                                rows={2}
+                                className="w-full p-2.5 text-sm border border-red-300 rounded-md bg-white focus:ring-2 focus:ring-red-500"
+                                value={busyMessage}
+                                onChange={(e) => setBusyMessage(e.target.value)}
                             />
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">เวลาปิด (Close)</label>
-                            <input
-                                type="time"
-                                value={closeTime}
-                                onChange={(e) => setCloseTime(e.target.value)}
-                                className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
-                            />
-                        </div>
-                    </div>
+                    )}
                 </div>
+            </div>
 
-                <hr className="border-gray-100" />
+            {/* 4 Service Fulfillment Configuration Sections */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-                {/* Section 2: Busy Mode */}
-                <div className="space-y-4">
+                {/* 1. ทานที่ร้าน (Dine-in) */}
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-5 flex flex-col justify-between">
                     <div>
-                        <div className="font-medium text-gray-900">Busy Mode (ปิดรับออเดอร์)</div>
-                        <div className="text-sm text-gray-500">
-                            เมื่อเปิดระบบจะตอบกลับอัตโนมัติและไม่รับออเดอร์เพิ่ม
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div className="flex items-center gap-2">
+                                <span className="p-2 bg-orange-100 text-orange-600 rounded-lg">
+                                    <Utensils className="w-5 h-5" />
+                                </span>
+                                <div>
+                                    <h3 className="font-bold text-gray-900 text-base">1. ทานที่ร้าน (Dine-in)</h3>
+                                    <p className="text-xs text-gray-500">จัดการการนั่งทานที่ร้านและระบบจองโต๊ะ</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isDineInEnabled}
+                                    onChange={(e) => setIsDineInEnabled(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
+                            </label>
+                        </div>
+
+                        <div className="mt-4 space-y-4">
+                            <div className={`p-3 rounded-lg border text-sm ${isDineInEnabled ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-gray-100 border-gray-200 text-gray-500'}`}>
+                                {isDineInEnabled ? '🟢 เปิดให้บริการทานที่ร้านตามปกติ' : '🔴 ปิดให้บริการทานที่ร้านชั่วคราว (ซ่อนจาก Checkout / Bot)'}
+                            </div>
+
+                            <div className={`space-y-3 transition-opacity ${isDineInEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
+                                    <div>
+                                        <div className="font-medium text-xs text-gray-800">ระบบจองโต๊ะล่วงหน้า</div>
+                                        <div className="text-[11px] text-gray-500">ให้ลูกค้าเลือกวัน-เวลารอบจองโต๊ะ</div>
+                                    </div>
+                                    <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            className="sr-only peer"
+                                            checked={isTableBookingEnabled}
+                                            onChange={(e) => setIsTableBookingEnabled(e.target.checked)}
+                                        />
+                                        <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-600"></div>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={isBusyMode}
-                            onChange={(e) => setIsBusyMode(e.target.checked)}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
-                    </label>
                 </div>
 
-                {/* Message Input */}
-                <div className={`transition-all duration-200 ${isBusyMode ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                        ข้อความตอบกลับอัตโนมัติ (Announcement Message)
-                    </label>
-                    <textarea
-                        rows={4}
-                        className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        value={busyMessage}
-                        onChange={(e) => setBusyMessage(e.target.value)}
-                        placeholder="กรอกข้อความที่ต้องการแจ้งลูกค้า..."
-                    />
+                {/* 2. สั่งกลับบ้าน (Take Home / Packaging Fee) */}
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-5 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div className="flex items-center gap-2">
+                                <span className="p-2 bg-emerald-100 text-emerald-600 rounded-lg">
+                                    <ShoppingBag className="w-5 h-5" />
+                                </span>
+                                <div>
+                                    <h3 className="font-bold text-gray-900 text-base">2. Take Home & ค่ากล่อง</h3>
+                                    <p className="text-xs text-gray-500">บริการรับกลับบ้านและค่าบรรจุภัณฑ์</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isTakeawayEnabled}
+                                    onChange={(e) => setIsTakeawayEnabled(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </label>
+                        </div>
+
+                        <div className="mt-4 space-y-4">
+                            <div className={`p-3 rounded-lg border text-sm ${isTakeawayEnabled ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-gray-100 border-gray-200 text-gray-500'}`}>
+                                {isTakeawayEnabled ? '🟢 เปิดรับออเดอร์ Take Home' : '🔴 ปิดรับออเดอร์ Take Home ชั่วคราว'}
+                            </div>
+
+                            <div className={`space-y-3 transition-opacity ${isTakeawayEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">รูปแบบคิดค่ากล่อง</label>
+                                        <select
+                                            value={packagingFeeType}
+                                            onChange={(e) => setPackagingFeeType(e.target.value)}
+                                            className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                        >
+                                            <option value="FREE">ฟรีค่ากล่อง (0฿)</option>
+                                            <option value="PER_ORDER">คิดต่อออเดอร์ (Per Order)</option>
+                                            <option value="PER_ITEM">คิดต่อชิ้น/กล่อง (Per Item)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">ราคาค่ากล่อง (บาท)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={packagingFeeAmount}
+                                            onChange={(e) => setPackagingFeeAmount(Number(e.target.value))}
+                                            className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                            disabled={packagingFeeType === 'FREE'}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 mb-1">สั่งครบกี่บาท ฟรีค่ากล่อง (0 = ไม่ฟรี)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={freePackagingMinOrder}
+                                        onChange={(e) => setFreePackagingMinOrder(Number(e.target.value))}
+                                        placeholder="เช่น 300 (สั่งครบ 300 ฟรีค่ากล่อง)"
+                                        className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                        disabled={packagingFeeType === 'FREE'}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                {/* Save Button */}
-                <div className="flex justify-end pt-4 border-t border-gray-100">
-                    <button
-                        onClick={handleSave}
-                        disabled={isPending}
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-md transition-colors disabled:opacity-50"
-                    >
-                        {isPending ? 'กำลังบันทึก...' : 'บันทึกการเปลี่ยนแปลง'}
-                    </button>
+                {/* 3. จัดส่ง (Delivery & Rider) */}
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-5 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div className="flex items-center gap-2">
+                                <span className="p-2 bg-blue-100 text-blue-600 rounded-lg">
+                                    <Truck className="w-5 h-5" />
+                                </span>
+                                <div>
+                                    <h3 className="font-bold text-gray-900 text-base">3. จัดส่ง (Delivery) & ไรเดอร์</h3>
+                                    <p className="text-xs text-gray-500">ค่าจัดส่งและการกระจายงานให้คนส่ง</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isDeliveryEnabled}
+                                    onChange={(e) => setIsDeliveryEnabled(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                            </label>
+                        </div>
+
+                        <div className="mt-4 space-y-4">
+                            <div className={`p-3 rounded-lg border text-sm ${isDeliveryEnabled ? 'bg-blue-50 border-blue-200 text-blue-950' : 'bg-gray-100 border-gray-200 text-gray-500'}`}>
+                                {isDeliveryEnabled ? '🟢 เปิดบริการจัดส่ง Delivery' : '🔴 ปิดบริการจัดส่งชั่วคราว (เช่น ฝนตก/คนส่งไม่พอ)'}
+                            </div>
+
+                            <div className={`space-y-3 transition-opacity ${isDeliveryEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">ค่าจัดส่งปกติ (บาท)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={deliveryFeeFlat}
+                                            onChange={(e) => setDeliveryFeeFlat(Number(e.target.value))}
+                                            className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">ยอดสั่งซื้อส่งฟรี (บาท)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={freeDeliveryThreshold}
+                                            onChange={(e) => setFreeDeliveryThreshold(Number(e.target.value))}
+                                            className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="block text-xs font-semibold text-gray-700">โหมดเชื่อมต่อ Rider</label>
+                                    <select
+                                        value={riderDispatchMode}
+                                        onChange={(e) => setRiderDispatchMode(e.target.value)}
+                                        className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                    >
+                                        <option value="INTERNAL_LINE">แจ้งเตือนเข้ากลุ่ม LINE ไรเดอร์ (Recommended)</option>
+                                        <option value="MANUAL">จัดการคนส่งเองหน้าร้าน (Manual)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+
+                {/* 4. สั่งจองล่วงหน้า (Pre-order) */}
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-5 flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div className="flex items-center gap-2">
+                                <span className="p-2 bg-purple-100 text-purple-600 rounded-lg">
+                                    <Calendar className="w-5 h-5" />
+                                </span>
+                                <div>
+                                    <h3 className="font-bold text-gray-900 text-base">4. สั่งจองล่วงหน้า (Pre-order)</h3>
+                                    <p className="text-xs text-gray-500">เงื่อนไขสินค้าและออเดอร์สั่งล่วงหน้า</p>
+                                </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={isPreorderEnabled}
+                                    onChange={(e) => setIsPreorderEnabled(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                            </label>
+                        </div>
+
+                        <div className="mt-4 space-y-4">
+                            <div className={`p-3 rounded-lg border text-sm ${isPreorderEnabled ? 'bg-purple-50 border-purple-200 text-purple-950' : 'bg-gray-100 border-gray-200 text-gray-500'}`}>
+                                {isPreorderEnabled ? '🟢 เปิดรับออเดอร์สั่งจองล่วงหน้า' : '🔴 ปิดรับออเดอร์สั่งจองล่วงหน้าชั่วคราว'}
+                            </div>
+
+                            <div className={`grid grid-cols-2 gap-3 transition-opacity ${isPreorderEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 mb-1">สั่งล่วงหน้าอย่างน้อย (วัน)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={preorderMinDaysAhead}
+                                        onChange={(e) => setPreorderMinDaysAhead(Number(e.target.value))}
+                                        className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 mb-1">จองล่วงหน้าได้ไม่เกิน (วัน)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        value={preorderMaxDaysAhead}
+                                        onChange={(e) => setPreorderMaxDaysAhead(Number(e.target.value))}
+                                        className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
         </div>
     );

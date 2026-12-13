@@ -176,6 +176,31 @@ export async function startCheckout(
                     return;
                 }
             }
+
+            // Case 3: Check allowed time windows (11:00-13:00 or 15:30-17:00)
+            if (typeof preorderDateTime === 'string') {
+                const timeMatch = preorderDateTime.match(/T(\d{1,2}):(\d{1,2})/i);
+                if (timeMatch) {
+                    const h = parseInt(timeMatch[1], 10);
+                    const m = parseInt(timeMatch[2], 10);
+                    const totalMinutes = h * 60 + m;
+
+                    const isInSlot1 = totalMinutes >= 11 * 60 && totalMinutes <= 13 * 60;
+                    const isInSlot2 = totalMinutes >= (15 * 60 + 30) && totalMinutes <= 17 * 60;
+
+                    if (!isInSlot1 && !isInSlot2) {
+                        const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                        await client.replyMessage({
+                            replyToken,
+                            messages: [{
+                                type: "text",
+                                text: `⚠️ เวลาที่คุณเลือก (${timeStr} น.) อยู่นอกช่วงเวลาเปิดรับสินค้าสั่งจองล่วงหน้าค่ะ\n\n⏰ ทางร้านเปิดรับ 2 ช่วงเวลา:\n• รอบที่ 1: 11:00 - 13:00 น.\n• รอบที่ 2: 15:30 - 17:00 น.\n\nกรุณาพิมพ์ 'สั่งอาหาร' เพื่อระบุวันและเวลานัดรับใหม่ค่ะ`
+                            }]
+                        });
+                        return;
+                    }
+                }
+            }
         }
     }
 
@@ -409,18 +434,28 @@ async function handleNoteInput(
         data: { state: "AWAITING_DELIVERY_TYPE", tempData: tempData as any }
     });
 
+    // Fetch ShopConfig for active service options
+    const shopConfig = await prisma.shopConfig.findFirst();
+    const quickReplyItems: any[] = [];
+
+    if (shopConfig?.isDineInEnabled) {
+        quickReplyItems.push({ type: "action", action: { type: "message", label: "🍽️ ทานที่ร้าน (Dine-in)", text: "ทานที่ร้าน" } });
+    }
+    quickReplyItems.push({ type: "action", action: { type: "message", label: "🏠 รับเอง (Pickup)", text: "รับเอง" } });
+    if (shopConfig?.isTakeawayEnabled ?? true) {
+        quickReplyItems.push({ type: "action", action: { type: "message", label: "🥡 Takehome", text: "Takehome" } });
+    }
+    if (shopConfig?.isDeliveryEnabled ?? true) {
+        quickReplyItems.push({ type: "action", action: { type: "message", label: "🚚 จัดส่ง (Delivery)", text: "จัดส่ง" } });
+    }
+
     await client.replyMessage({
         replyToken,
         messages: [{
             type: "text",
             text: "📦 เลือกวิธีการรับสินค้า:",
             quickReply: {
-                items: [
-                    { type: "action", action: { type: "message", label: "🍽️ ทานที่ร้าน (Dine-in)", text: "ทานที่ร้าน" } },
-                    { type: "action", action: { type: "message", label: "🏠 รับเอง (Pickup)", text: "รับเอง" } },
-                    { type: "action", action: { type: "message", label: "🥡 Takehome", text: "Takehome" } },
-                    { type: "action", action: { type: "message", label: "🚚 จัดส่ง (Delivery)", text: "จัดส่ง" } }
-                ]
+                items: quickReplyItems
             }
         }]
     });
@@ -433,8 +468,20 @@ async function handleDeliveryTypeInput(
     replyToken: string
 ): Promise<void> {
     const message = input.toLowerCase();
+    const shopConfig = await prisma.shopConfig.findFirst();
 
     if (message.includes("ทานที่ร้าน") || message.includes("dine-in") || message.includes("จองโต๊ะ") || message.includes("โต๊ะ")) {
+        if (shopConfig && !shopConfig.isDineInEnabled) {
+            await client.replyMessage({
+                replyToken,
+                messages: [{
+                    type: "text",
+                    text: "❌ ขออภัยครับ ขณะนี้ทางร้านปิดให้บริการนั่งทานที่ร้านชั่วคราว\n\nกรุณาเลือกวิธีการรับสินค้าอื่น เช่น 'รับเอง', 'Takehome' หรือ 'จัดส่ง' ครับ"
+                }]
+            });
+            return;
+        }
+
         // Customer wants Dine-in (Table Reservation)
         const today = new Date().toISOString().split('T')[0];
         
@@ -499,10 +546,30 @@ async function handleDeliveryTypeInput(
         const tempData = { ...session.tempData, deliveryType: "PICKUP" };
         await createOrderFromSession(session, tempData, client, replyToken);
     } else if (message.includes("takehome") || message.includes("ใส่กล่อง")) {
+        if (shopConfig && !shopConfig.isTakeawayEnabled) {
+            await client.replyMessage({
+                replyToken,
+                messages: [{
+                    type: "text",
+                    text: "❌ ขออภัยครับ ขณะนี้ทางร้านปิดรับออเดอร์ Takehome ชั่วคราว"
+                }]
+            });
+            return;
+        }
         // Customer wants takeaway (Box)
         const tempData = { ...session.tempData, deliveryType: "TAKEAWAY" };
         await createOrderFromSession(session, tempData, client, replyToken);
     } else if (message.includes("จัดส่ง") || message.includes("delivery") || message.includes("ส่ง")) {
+        if (shopConfig && !shopConfig.isDeliveryEnabled) {
+            await client.replyMessage({
+                replyToken,
+                messages: [{
+                    type: "text",
+                    text: "❌ ขออภัยครับ ขณะนี้ทางร้านปิดให้บริการจัดส่ง Delivery ชั่วคราว"
+                }]
+            });
+            return;
+        }
         // Need to ask for location
         const tempData = { ...session.tempData, deliveryType: "DELIVERY" };
 
@@ -671,8 +738,41 @@ async function createOrderFromSession(
         });
     }
 
-    // Calculate total from FINAL items (verification)
-    const total = finalOrderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    // Calculate subtotal from FINAL items (verification)
+    const subtotal = finalOrderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+    // Fetch ShopConfig for fulfillment rules
+    const shopConfig = await prisma.shopConfig.findFirst();
+
+    // Calculate Packaging Fee (Takeaway)
+    let packagingFee = 0;
+    if (tempData.deliveryType === "TAKEAWAY" && shopConfig) {
+        const minFree = Number(shopConfig.freePackagingMinOrder || 0);
+        if (minFree > 0 && subtotal >= minFree) {
+            packagingFee = 0;
+        } else {
+            const feeAmount = Number(shopConfig.packagingFeeAmount || 0);
+            if (shopConfig.packagingFeeType === "PER_ITEM") {
+                const totalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+                packagingFee = feeAmount * totalQty;
+            } else if (shopConfig.packagingFeeType === "PER_ORDER") {
+                packagingFee = feeAmount;
+            }
+        }
+    }
+
+    // Calculate Delivery Fee (Delivery)
+    let deliveryFee = 0;
+    if (tempData.deliveryType === "DELIVERY") {
+        const freeThreshold = Number(shopConfig?.freeDeliveryThreshold ?? 1000);
+        if (freeThreshold > 0 && subtotal >= freeThreshold) {
+            deliveryFee = 0;
+        } else {
+            deliveryFee = Number(shopConfig?.deliveryFeeFlat ?? 50);
+        }
+    }
+
+    const grandTotal = subtotal + packagingFee + deliveryFee;
     // ---------------------------------------------------------
 
     // Get branch context from session or default to VIDWA for now
@@ -694,7 +794,9 @@ async function createOrderFromSession(
             customerDepartment: tempData.department || null,
             deliveryType: tempData.deliveryType!,
             deliveryLocation: tempData.location || null,
-            total,
+            total: grandTotal,
+            packagingFee: packagingFee,
+            deliveryFee: deliveryFee,
             status: "PENDING",
             orderNumber: customOrderNumber, // Save ID
             specialInstructions: tempData.note || null,
@@ -777,6 +879,10 @@ async function createOrderFromSession(
 
     const noteInfo = tempData.note ? `\n📝 คำสั่งพิเศษ: ${tempData.note}` : "";
 
+    let feeBreakdown = "";
+    if (packagingFee > 0) feeBreakdown += `\n📦 ค่ากล่อง/บรรจุภัณฑ์: +${packagingFee} บาท`;
+    if (deliveryFee > 0) feeBreakdown += `\n🚚 ค่าจัดส่ง: +${deliveryFee} บาท`;
+
     // Try to generate QR code
     try {
         // Fetch default payment config
@@ -786,7 +892,7 @@ async function createOrderFromSession(
         });
 
         if (paymentConfig) {
-            let paymentMessage = `✅ สร้าง Order สำเร็จ!\n\n📦 Order Number: ${order.orderNumber}\n👤 ชื่อ: ${tempData.name}\n📞 เบอร์: ${tempData.phone}\n${deliveryInfo}${noteInfo}\n\n🛒 รายการสินค้า:\n${itemsList}\n\n💰 รวมทั้งหมด: ${total} บาท\n\n━━━━━━━━━━━━━━━\n\n`;
+            let paymentMessage = `✅ สร้าง Order สำเร็จ!\n\n📦 Order Number: ${order.orderNumber}\n👤 ชื่อ: ${tempData.name}\n📞 เบอร์: ${tempData.phone}\n${deliveryInfo}${noteInfo}\n\n🛒 รายการสินค้า:\n${itemsList}${feeBreakdown}\n\n💰 ยอดรวมทั้งหมด: ${grandTotal} บาท\n\n━━━━━━━━━━━━━━━\n\n`;
 
             // Generate QR Code only for PromptPay
             if (paymentConfig.paymentType === "PROMPTPAY" && paymentConfig.promptpayNumber) {
@@ -835,7 +941,7 @@ async function createOrderFromSession(
         replyToken,
         messages: [{
             type: "text",
-            text: `✅ สร้าง Order สำเร็จ!\n\n📦 Order Number: ${order.orderNumber}\n${deliveryInfo}${noteInfo}\n💰 ยอดรวม: ${total} บาท\n\nกรุณาส่งภาพหลักฐานการโอนเงิน (Slip) ค่ะ 📸`
+            text: `✅ สร้าง Order สำเร็จ!\n\n📦 Order Number: ${order.orderNumber}\n${deliveryInfo}${noteInfo}${feeBreakdown}\n💰 ยอดรวมทั้งหมด: ${grandTotal} บาท\n\nกรุณาส่งภาพหลักฐานการโอนเงิน (Slip) ค่ะ 📸`
         }]
     });
 }

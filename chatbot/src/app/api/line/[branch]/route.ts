@@ -536,6 +536,39 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             isPreorder = true;
                             // @ts-ignore
                             preorderDateTime = event.postback.params?.datetime;
+
+                            // Validate time window: 11:00-13:00 or 15:30-17:00
+                            if (preorderDateTime && typeof preorderDateTime === 'string') {
+                                const timeMatch = preorderDateTime.match(/T(\d{1,2}):(\d{1,2})/i);
+                                if (timeMatch) {
+                                    const h = parseInt(timeMatch[1], 10);
+                                    const m = parseInt(timeMatch[2], 10);
+                                    const totalMinutes = h * 60 + m;
+
+                                    // Slot 1: 11:00 - 13:00 (660 to 780 minutes)
+                                    // Slot 2: 15:30 - 17:00 (930 to 1020 minutes)
+                                    const isInSlot1 = totalMinutes >= 11 * 60 && totalMinutes <= 13 * 60;
+                                    const isInSlot2 = totalMinutes >= (15 * 60 + 30) && totalMinutes <= 17 * 60;
+
+                                    if (!isInSlot1 && !isInSlot2) {
+                                        const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                                        const { createOrderTypeSelectionBubble } = require('../../../../lib/flex-templates');
+                                        const bubble = createOrderTypeSelectionBubble();
+
+                                        await client.replyMessage({
+                                            replyToken: replyToken,
+                                            messages: [
+                                                {
+                                                    type: "text",
+                                                    text: `⚠️ เวลาที่คุณเลือก (${timeStr} น.) อยู่นอกช่วงเวลาเปิดรับสินค้าสั่งจองล่วงหน้าค่ะ\n\n⏰ ทางร้านเปิดรับ 2 ช่วงเวลา:\n• รอบที่ 1: 11:00 - 13:00 น.\n• รอบที่ 2: 15:30 - 17:00 น.\n\nกรุณากดเลือกวันและเวลานัดรับใหม่อีกครั้งนะคะ 👇`
+                                                },
+                                                bubble as any
+                                            ]
+                                        });
+                                        continue;
+                                    }
+                                }
+                            }
                         }
 
                         // Update CartSession

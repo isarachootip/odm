@@ -224,13 +224,13 @@ export function createOrderTypeSelectionBubble(): FlexMessage {
     const tzOffset = 7 * 60 * 60 * 1000;
     const localNow = new Date(now.getTime() + tzOffset);
     
-    // Format as YYYY-MM-DDTHH:mm for tomorrow at 08:00
+    // Format as YYYY-MM-DDTHH:mm for tomorrow at 11:00
     // Set to next day
     localNow.setUTCDate(localNow.getUTCDate() + 1);
     const year = localNow.getUTCFullYear();
     const month = String(localNow.getUTCMonth() + 1).padStart(2, '0');
     const day = String(localNow.getUTCDate()).padStart(2, '0');
-    const hours = "08"; // Default to 08:00 AM for the next day
+    const hours = "11"; // Default to 11:00 AM for the next day
     const minutes = "00";
     
     const minDateTime = `${year}-${month}-${day}T${hours}:${minutes}`;
@@ -244,7 +244,8 @@ export function createOrderTypeSelectionBubble(): FlexMessage {
                 type: "box",
                 layout: "vertical",
                 contents: [
-                    { type: "text", text: "กรุณาเลือกประเภทออเดอร์ค่ะ", weight: "bold", size: "md", align: "center", margin: "md" }
+                    { type: "text", text: "กรุณาเลือกประเภทออเดอร์ค่ะ", weight: "bold", size: "md", align: "center", margin: "md" },
+                    { type: "text", text: "⏰ รอบรับสั่งจอง: 11:00 - 13:00 และ 15:30 - 17:00 น.", size: "xs", color: "#888888", align: "center", wrap: true, margin: "xs" }
                 ]
             },
             footer: {
