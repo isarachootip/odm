@@ -3,37 +3,25 @@
 import { useState, useTransition, useRef } from 'react';
 import Image from 'next/image';
 import { Utensils, ShoppingBag, Truck, Calendar, Store, Clock, AlertCircle } from 'lucide-react';
+import ShopConfigBranchBar from '@/components/admin/ShopConfigBranchBar';
+import type { BranchSummary, SerializedShopConfig } from '@/lib/shop-config-service';
+import type { PackagingFeeType, RiderDispatchMode } from '@/lib/shop-config-normalizer';
 
 interface ShopConfigProps {
-    initialConfig: {
-        isBusyMode: boolean;
-        busyMessage: string | null;
-        isScheduleEnabled: boolean;
-        openTime: string | null;
-        closeTime: string | null;
-        logoUrl: string | null;
-        // 1. Dine-In
-        isDineInEnabled?: boolean;
-        isTableBookingEnabled?: boolean;
-        // 2. Takeaway
-        isTakeawayEnabled?: boolean;
-        packagingFeeType?: string;
-        packagingFeeAmount?: any;
-        freePackagingMinOrder?: any;
-        // 3. Delivery
-        isDeliveryEnabled?: boolean;
-        deliveryFeeFlat?: any;
-        freeDeliveryThreshold?: any;
-        riderDispatchMode?: string;
-        riderLineGroupId?: string | null;
-        // 4. Pre-order
-        isPreorderEnabled?: boolean;
-        preorderMinDaysAhead?: number;
-        preorderMaxDaysAhead?: number;
-    };
+    initialConfig: SerializedShopConfig;
+    branches: BranchSummary[];
+    initialOverrideBranchIds: string[];
 }
 
-export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
+export default function ShopConfigClient({
+    initialConfig,
+    branches,
+    initialOverrideBranchIds,
+}: ShopConfigProps) {
+    const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+    const [overrideBranchIds, setOverrideBranchIds] = useState<string[]>(initialOverrideBranchIds);
+    const [isCustomOverride, setIsCustomOverride] = useState<boolean>(false);
+    const [isLoadingBranch, setIsLoadingBranch] = useState<boolean>(false);
     const [isBusyMode, setIsBusyMode] = useState(initialConfig.isBusyMode);
     const [busyMessage, setBusyMessage] = useState(initialConfig.busyMessage || "ขออภัย ขณะนี้ร้านมีออเดอร์จำนวนมาก ของดรับออเดอร์ออนไลน์ชั่วคราวครับ");
 
@@ -70,6 +58,77 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
     const [preorderMaxDaysAhead, setPreorderMaxDaysAhead] = useState(initialConfig.preorderMaxDaysAhead ?? 7);
 
     const [isPending, startTransition] = useTransition();
+
+    const applyConfigToForm = (cfg: SerializedShopConfig) => {
+        setIsBusyMode(cfg.isBusyMode);
+        setBusyMessage(cfg.busyMessage || "ขออภัย ขณะนี้ร้านมีออเดอร์จำนวนมาก ของดรับออเดอร์ออนไลน์ชั่วคราวครับ");
+        setIsScheduleEnabled(cfg.isScheduleEnabled || false);
+        setOpenTime(cfg.openTime || "08:00");
+        setCloseTime(cfg.closeTime || "17:00");
+        setLogoUrl(cfg.logoUrl || null);
+        setIsDineInEnabled(cfg.isDineInEnabled ?? false);
+        setIsTableBookingEnabled(cfg.isTableBookingEnabled ?? false);
+        setIsTakeawayEnabled(cfg.isTakeawayEnabled ?? true);
+        setPackagingFeeType(cfg.packagingFeeType || "PER_ORDER");
+        setPackagingFeeAmount(Number(cfg.packagingFeeAmount || 0));
+        setFreePackagingMinOrder(Number(cfg.freePackagingMinOrder || 0));
+        setIsDeliveryEnabled(cfg.isDeliveryEnabled ?? true);
+        setDeliveryFeeFlat(Number(cfg.deliveryFeeFlat ?? 50));
+        setFreeDeliveryThreshold(Number(cfg.freeDeliveryThreshold ?? 1000));
+        setRiderDispatchMode(cfg.riderDispatchMode || "INTERNAL_LINE");
+        setRiderLineGroupId(cfg.riderLineGroupId || "");
+        setIsPreorderEnabled(cfg.isPreorderEnabled ?? true);
+        setPreorderMinDaysAhead(cfg.preorderMinDaysAhead ?? 1);
+        setPreorderMaxDaysAhead(cfg.preorderMaxDaysAhead ?? 7);
+    };
+
+    const handleSelectBranch = async (branchId: string | null) => {
+        setSelectedBranchId(branchId);
+        setIsLoadingBranch(true);
+        try {
+            const query = branchId ? `branchId=${encodeURIComponent(branchId)}&meta=1` : 'branchId=global&meta=1';
+            const res = await fetch(`/api/admin/shop-config?${query}`);
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to load branch config');
+            }
+            if (data.config) {
+                applyConfigToForm(data.config as SerializedShopConfig);
+                setIsCustomOverride(Boolean(data.isCustomOverride));
+            }
+        } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : 'Unknown error';
+            alert(`ไม่สามารถโหลดการตั้งค่าสาขาได้: ${message}`);
+        } finally {
+            setIsLoadingBranch(false);
+        }
+    };
+
+    const handleResetToGlobal = () => {
+        if (!selectedBranchId) return;
+        if (!confirm('ยืนยันรีเซ็ตสาขานี้กลับไปใช้ค่าเริ่มต้นกลาง (Global)?')) return;
+
+        startTransition(async () => {
+            try {
+                const res = await fetch(`/api/admin/shop-config?branchId=${encodeURIComponent(selectedBranchId)}`, {
+                    method: 'DELETE',
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || 'Failed to reset');
+                }
+                if (data.config) {
+                    applyConfigToForm(data.config as SerializedShopConfig);
+                }
+                setIsCustomOverride(false);
+                setOverrideBranchIds((prev) => prev.filter((id) => id !== selectedBranchId));
+                alert('รีเซ็ตกลับไปใช้ค่าเริ่มต้นกลางเรียบร้อยแล้ว');
+            } catch (error: unknown) {
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                alert(`เกิดข้อผิดพลาดในการรีเซ็ต: ${message}`);
+            }
+        });
+    };
 
     const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -109,6 +168,7 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        branchId: selectedBranchId,
                         isBusyMode,
                         busyMessage,
                         isScheduleEnabled,
@@ -142,17 +202,36 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                     throw new Error(data.error || 'Failed to save');
                 }
 
+                if (selectedBranchId) {
+                    setIsCustomOverride(true);
+                    setOverrideBranchIds((prev) =>
+                        prev.includes(selectedBranchId) ? prev : [...prev, selectedBranchId]
+                    );
+                }
+
                 alert('บันทึกการตั้งค่าเรียบร้อยแล้ว');
-                window.location.reload();
-            } catch (error: any) {
+            } catch (error: unknown) {
                 console.error(error);
-                alert(`เกิดข้อผิดพลาดในการบันทึก: ${error.message}`);
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                alert(`เกิดข้อผิดพลาดในการบันทึก: ${message}`);
             }
         });
     };
 
     return (
         <div className="space-y-8 max-w-4xl pb-16">
+            {/* Branch Selector */}
+            <ShopConfigBranchBar
+                branches={branches}
+                selectedBranchId={selectedBranchId}
+                overrideBranchIds={overrideBranchIds}
+                isCustomOverride={isCustomOverride}
+                isLoading={isLoadingBranch}
+                isPending={isPending}
+                onSelectBranch={handleSelectBranch}
+                onResetToGlobal={handleResetToGlobal}
+            />
+
             {/* Header & Master Actions */}
             <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -373,7 +452,7 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                                         <label className="block text-xs font-semibold text-gray-700 mb-1">รูปแบบคิดค่ากล่อง</label>
                                         <select
                                             value={packagingFeeType}
-                                            onChange={(e) => setPackagingFeeType(e.target.value)}
+                                            onChange={(e) => setPackagingFeeType(e.target.value as PackagingFeeType)}
                                             className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
                                         >
                                             <option value="FREE">ฟรีค่ากล่อง (0฿)</option>
@@ -468,7 +547,7 @@ export default function ShopConfigClient({ initialConfig }: ShopConfigProps) {
                                     <label className="block text-xs font-semibold text-gray-700">โหมดเชื่อมต่อ Rider</label>
                                     <select
                                         value={riderDispatchMode}
-                                        onChange={(e) => setRiderDispatchMode(e.target.value)}
+                                        onChange={(e) => setRiderDispatchMode(e.target.value as RiderDispatchMode)}
                                         className="w-full p-2 text-xs border border-gray-300 rounded-md bg-white"
                                     >
                                         <option value="INTERNAL_LINE">แจ้งเตือนเข้ากลุ่ม LINE ไรเดอร์ (Recommended)</option>

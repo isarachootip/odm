@@ -8,6 +8,8 @@ import { analyzePaymentSlip } from "./gemini-vision";
 import { verifySlip } from "./slip-verifier";
 import { generatePromptPayQR } from "./promptpay";
 import { uploadToMinIO } from "./minio";
+import { getShopConfigForBranch } from "./shop-config";
+import { buildDeliveryOptionsHint, buildDeliveryQuickReplyItems } from "./delivery-options";
 
 type TempData = {
     name?: string;
@@ -434,20 +436,9 @@ async function handleNoteInput(
         data: { state: "AWAITING_DELIVERY_TYPE", tempData: tempData as any }
     });
 
-    // Fetch ShopConfig for active service options
-    const shopConfig = await prisma.shopConfig.findFirst();
-    const quickReplyItems: any[] = [];
-
-    if (shopConfig?.isDineInEnabled) {
-        quickReplyItems.push({ type: "action", action: { type: "message", label: "🍽️ ทานที่ร้าน (Dine-in)", text: "ทานที่ร้าน" } });
-    }
-    quickReplyItems.push({ type: "action", action: { type: "message", label: "🏠 รับเอง (Pickup)", text: "รับเอง" } });
-    if (shopConfig?.isTakeawayEnabled ?? true) {
-        quickReplyItems.push({ type: "action", action: { type: "message", label: "🥡 Takehome", text: "Takehome" } });
-    }
-    if (shopConfig?.isDeliveryEnabled ?? true) {
-        quickReplyItems.push({ type: "action", action: { type: "message", label: "🚚 จัดส่ง (Delivery)", text: "จัดส่ง" } });
-    }
+    // Fetch ShopConfig for active branch (fallback to global default)
+    const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
+    const quickReplyItems = buildDeliveryQuickReplyItems(shopConfig);
 
     await client.replyMessage({
         replyToken,
@@ -468,7 +459,7 @@ async function handleDeliveryTypeInput(
     replyToken: string
 ): Promise<void> {
     const message = input.toLowerCase();
-    const shopConfig = await prisma.shopConfig.findFirst();
+    const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
 
     if (message.includes("ทานที่ร้าน") || message.includes("dine-in") || message.includes("จองโต๊ะ") || message.includes("โต๊ะ")) {
         if (shopConfig && !shopConfig.isDineInEnabled) {
@@ -593,7 +584,10 @@ async function handleDeliveryTypeInput(
             replyToken,
             messages: [{
                 type: "text",
-                text: "กรุณาเลือก:\n- พิมพ์ **ทานที่ร้าน**\n- พิมพ์ **รับเอง**\n- พิมพ์ **Takehome**\n- พิมพ์ **จัดส่ง**"
+                text: buildDeliveryOptionsHint(shopConfig),
+                quickReply: {
+                    items: buildDeliveryQuickReplyItems(shopConfig)
+                }
             }]
         });
     }
@@ -741,8 +735,8 @@ async function createOrderFromSession(
     // Calculate subtotal from FINAL items (verification)
     const subtotal = finalOrderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-    // Fetch ShopConfig for fulfillment rules
-    const shopConfig = await prisma.shopConfig.findFirst();
+    // Fetch ShopConfig for active branch fulfillment rules
+    const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
 
     // Calculate Packaging Fee (Takeaway)
     let packagingFee = 0;

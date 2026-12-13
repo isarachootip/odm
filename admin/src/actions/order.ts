@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getEffectiveShopConfig } from "@/lib/shop-config-service";
 import { revalidatePath } from "next/cache";
 
 interface CartItemInput {
@@ -156,8 +157,8 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             });
         }
 
-        // Fetch ShopConfig for fulfillment rules
-        const shopConfig = await prisma.shopConfig.findFirst();
+        // Fetch ShopConfig for storefront default branch (e.g. HQ -> fallback Global)
+        const { config: shopConfig } = await getEffectiveShopConfig({ useStorefrontDefault: true });
 
         if (shipping.deliveryType === "DINE_IN" && shopConfig && !shopConfig.isDineInEnabled) {
             return { error: "ขออภัย ทางร้านปิดให้บริการทานที่ร้านชั่วคราว" };

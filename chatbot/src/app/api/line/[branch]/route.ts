@@ -3,6 +3,7 @@ import * as line from "@line/bot-sdk";
 import { createCarousel, createCategoryBubble, createProductBubble, createCartBubble, createOptionBubble, createOrderFoodBubble } from "../../../../lib/flex-templates";
 import { prisma } from "../../../../lib/db";
 import { ensureFulfillmentSchema } from "../../../../lib/ensure-schema";
+import { getShopConfigForBranch } from "../../../../lib/shop-config";
 import { handleCheckoutFlow, startCheckout, handlePaymentSlip, handleOrderCompletion, handleOrderCancellation } from "../../../../lib/checkout-handler";
 import { handleRegistrationFlow } from "../../../../lib/registration-handler";
 
@@ -88,7 +89,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
             let currentSession: any = null;
             try {
                 const results = await Promise.all([
-                    prisma.shopConfig.findFirst(),
+                    getShopConfigForBranch({ branchId: branchConfig.branchId }),
                     prisma.cartSession.findUnique({
                         where: { lineUserId: userId }
                     })

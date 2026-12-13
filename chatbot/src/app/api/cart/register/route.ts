@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
+import { getShopConfigForBranch } from "../../../../lib/shop-config";
+import { buildDeliveryQuickReplyItems } from "../../../../lib/delivery-options";
 import * as line from "@line/bot-sdk";
 
 // Configuration Fallbacks
@@ -82,7 +84,10 @@ export async function POST(req: Request) {
             }
         });
 
-        // 5. Send Quick Reply to user
+        // 5. Send Quick Reply to user (respecting per-branch ShopConfig)
+        const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
+        const quickReplyItems = buildDeliveryQuickReplyItems(shopConfig);
+
         try {
             await client.pushMessage({
                 to: userId,
@@ -95,40 +100,7 @@ export async function POST(req: Request) {
                         type: "text",
                         text: "📦 เลือกวิธีการรับสินค้า:",
                         quickReply: {
-                            items: [
-                                {
-                                    type: "action",
-                                    action: {
-                                        type: "message",
-                                        label: "🍽️ ทานที่ร้าน (Dine-in)",
-                                        text: "ทานที่ร้าน"
-                                    }
-                                },
-                                {
-                                    type: "action",
-                                    action: {
-                                        type: "message",
-                                        label: "🏠 รับเอง (Pickup)",
-                                        text: "รับเอง"
-                                    }
-                                },
-                                {
-                                    type: "action",
-                                    action: {
-                                        type: "message",
-                                        label: "🥡 Takehome",
-                                        text: "Takehome"
-                                    }
-                                },
-                                {
-                                    type: "action",
-                                    action: {
-                                        type: "message",
-                                        label: "🚚 จัดส่ง (Delivery)",
-                                        text: "จัดส่ง"
-                                    }
-                                }
-                            ]
+                            items: quickReplyItems
                         }
                     }
                 ]
