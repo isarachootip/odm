@@ -1,10 +1,12 @@
 'use server'
 
 import { prisma } from "@/lib/prisma"
+import { ensureFulfillmentSchema } from "@/lib/ensure-schema"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/auth"
 
 export async function getShopConfig() {
+    await ensureFulfillmentSchema()
     const config = await prisma.shopConfig.findFirst()
     if (!config) {
         // Auto-create defaults if not exists
@@ -48,9 +50,10 @@ export async function updateShopConfig(data: {
         throw new Error("Unauthorized")
     }
 
+    await ensureFulfillmentSchema()
     const config = await prisma.shopConfig.findFirst()
 
-    const updateData: any = {
+    const updateData = {
         isBusyMode: data.isBusyMode,
         busyMessage: data.busyMessage,
         isScheduleEnabled: data.isScheduleEnabled ?? false,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as line from "@line/bot-sdk";
 import { createCarousel, createCategoryBubble, createProductBubble, createCartBubble, createOptionBubble, createOrderFoodBubble } from "../../../../lib/flex-templates";
 import { prisma } from "../../../../lib/db";
+import { ensureFulfillmentSchema } from "../../../../lib/ensure-schema";
 import { handleCheckoutFlow, startCheckout, handlePaymentSlip, handleOrderCompletion, handleOrderCancellation } from "../../../../lib/checkout-handler";
 import { handleRegistrationFlow } from "../../../../lib/registration-handler";
 
@@ -49,6 +50,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
     console.log(`=== LINE WEBHOOK [Branch: ${params.branch}]: START ===`);
 
     try {
+        await ensureFulfillmentSchema();
         const branchConfig = await getBranchConfig(params.branch);
         if (!branchConfig) {
             console.error(`Branch config not found for: ${params.branch}`);

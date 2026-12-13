@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { ensureFulfillmentSchema } from '@/lib/ensure-schema';
 
 export async function POST(request: Request): Promise<NextResponse> {
     try {
@@ -38,6 +39,7 @@ export async function POST(request: Request): Promise<NextResponse> {
             preorderMaxDaysAhead: data.preorderMaxDaysAhead !== undefined ? Number(data.preorderMaxDaysAhead) : 7,
         };
 
+        await ensureFulfillmentSchema();
         const config = await prisma.shopConfig.findFirst();
 
         if (config) {
@@ -60,9 +62,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 export async function GET(): Promise<NextResponse> {
     try {
+        await ensureFulfillmentSchema();
         const config = await prisma.shopConfig.findFirst();
         return NextResponse.json(config || {});
-    } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
