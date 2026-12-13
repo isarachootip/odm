@@ -27,13 +27,13 @@ export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
 
             {/* Main Navbar */}
             <div className="w-full border-b shadow-sm sticky top-0 bg-white z-40">
-                <div className="container mx-auto flex h-24 items-center justify-between px-4 xl:px-8">
+                <div className="container mx-auto flex h-16 sm:h-24 items-center justify-between px-3 sm:px-4 xl:px-8">
                     
                     {/* Left: Logo & Categories */}
-                    <div className="flex items-center gap-8">
+                    <div className="flex items-center gap-4 sm:gap-8">
                         {/* Logo */}
-                        <Link href="/" className="flex items-center gap-3">
-                            <div className="relative w-20 h-20 rounded-full overflow-hidden shadow-sm border border-gray-100">
+                        <Link href="/" className="flex items-center gap-2 sm:gap-3">
+                            <div className="relative w-11 h-11 sm:w-20 sm:h-20 rounded-full overflow-hidden shadow-sm border border-gray-100 flex-shrink-0">
                                 {/* ถ้าอัปโหลดรูป logo.png ไว้ในโฟลเดอร์ public แล้ว รูปจะแสดงตรงนี้ครับ */}
                                 <Image 
                                     src={logoUrl || "/logo.png"} 
@@ -43,7 +43,7 @@ export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
                                     priority
                                 />
                             </div>
-                            <span className={`font-bold text-3xl tracking-tight text-gray-900 ${charmFont.className}`}>
+                            <span className={`font-bold text-xl sm:text-3xl tracking-tight text-gray-900 ${charmFont.className}`}>
                                 ครัวคุณแหม่มซอย8
                             </span>
                         </Link>
@@ -54,7 +54,7 @@ export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
                     {/* Center: Navigation Links (Removed) */}
 
                     {/* Right: Actions */}
-                    <div className="flex items-center gap-5 text-gray-800">
+                    <div className="flex items-center gap-2.5 sm:gap-5 text-gray-800">
                         <Link 
                             href="https://lin.ee/zHNI1PO" 
                             target="_blank" 

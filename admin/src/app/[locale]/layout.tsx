@@ -27,6 +27,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { getShopConfig } from "@/actions/shop-config";
 import { FloatingLineButton } from "@/components/layout/FloatingLineButton";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 
 export default async function RootLayout({
   children,
@@ -48,11 +49,12 @@ export default async function RootLayout({
         <AuthProvider>
           <CartProvider>
             <Navbar logoUrl={shopConfig?.logoUrl} />
-            <main className="flex-1">
+            <main className="flex-1 pb-16 md:pb-0">
               {children}
             </main>
             <Footer />
             <CartSheet />
+            <MobileBottomNav />
             <Toaster />
             <FloatingLineButton />
           </CartProvider>
