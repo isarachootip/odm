@@ -493,6 +493,7 @@ model Promotion {
   startDate    DateTime?
   endDate      DateTime?
   isActive     Boolean         @default(true)
+  archivedAt   DateTime?
   sortOrder    Int             @default(0)
   branchId     String?
   branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -501,6 +502,7 @@ model Promotion {
   updatedAt    DateTime        @updatedAt
 
   @@index([isActive, sortOrder])
+  @@index([archivedAt])
   @@index([branchId])
 }
 

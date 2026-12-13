@@ -1,4 +1,4 @@
-export type PromotionStatus = "ACTIVE" | "SCHEDULED" | "EXPIRED" | "INACTIVE";
+export type PromotionStatus = "ACTIVE" | "SCHEDULED" | "EXPIRED" | "INACTIVE" | "ARCHIVED";
 
 export interface PromotionItemDTO {
   id: string;
@@ -31,6 +31,7 @@ export interface PromotionDTO {
   startDate: string | null;
   endDate: string | null;
   isActive: boolean;
+  archivedAt: string | null;
   sortOrder: number;
   branchId: string | null;
   branchName?: string | null;

@@ -13,7 +13,7 @@ export default async function CampaignDetailPage({ params }: CampaignPageProps) 
   const { id } = await params;
   const [locale, promotion] = await Promise.all([getLocale(), getPromotionById(id)]);
 
-  if (!promotion || !promotion.isActive) {
+  if (!promotion || !promotion.isActive || promotion.archivedAt) {
     notFound();
   }
 

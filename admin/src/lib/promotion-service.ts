@@ -7,54 +7,9 @@ import {
   type ValidatedPromotionInput,
 } from "@/lib/promotion-rules";
 import { resolveProductPricing } from "@/lib/product-pricing";
+import { mapPromotionRowToDTO, PROMOTION_INCLUDE } from "@/lib/promotion-mapper";
+import { reconcileProductPromoPrices } from "@/lib/promotion-lifecycle-service";
 import type { Product } from "@/types";
-
-const PROMOTION_INCLUDE = {
-  branch: { select: { name: true } },
-  items: {
-    orderBy: { sortOrder: "asc" as const },
-    include: {
-      product: { select: { id: true, name: true, price: true, images: true } },
-    },
-  },
-};
-
-type PromotionRow = Awaited<
-  ReturnType<typeof prisma.promotion.findMany<{ include: typeof PROMOTION_INCLUDE }>>
->[number];
-
-function mapToDTO(row: PromotionRow): PromotionDTO {
-  return {
-    id: row.id,
-    title: row.title,
-    subtitle: row.subtitle,
-    badgeText: row.badgeText,
-    bannerTitle: row.bannerTitle,
-    description: row.description,
-    footerText: row.footerText,
-    lineOrderUrl: row.lineOrderUrl,
-    imageUrl: row.imageUrl,
-    actionLabel: row.actionLabel,
-    actionUrl: row.actionUrl,
-    startDate: row.startDate ? row.startDate.toISOString() : null,
-    endDate: row.endDate ? row.endDate.toISOString() : null,
-    isActive: row.isActive,
-    sortOrder: row.sortOrder,
-    branchId: row.branchId,
-    branchName: row.branch?.name ?? null,
-    items: row.items.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      productName: item.product.name,
-      productImage: item.product.images[0] || "/placeholder.jpg",
-      regularPrice: Number(item.product.price),
-      promoPrice: Number(item.promoPrice),
-      sortOrder: item.sortOrder,
-    })),
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
 
 export async function listAllPromotions(): Promise<PromotionDTO[]> {
   await ensurePromotionSchema();
@@ -62,27 +17,27 @@ export async function listAllPromotions(): Promise<PromotionDTO[]> {
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
     include: PROMOTION_INCLUDE,
   });
-  return rows.map(mapToDTO);
+  return rows.map(mapPromotionRowToDTO);
 }
 
 export async function listActivePromotions(now: Date = new Date()): Promise<PromotionDTO[]> {
   await ensurePromotionSchema();
   const rows = await prisma.promotion.findMany({
-    where: { isActive: true },
+    where: { isActive: true, archivedAt: null },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
     include: PROMOTION_INCLUDE,
   });
-  return filterActivePromotions(rows, now).map(mapToDTO);
+  return filterActivePromotions(rows, now).map(mapPromotionRowToDTO);
 }
 
 export async function listPublicPromotions(now: Date = new Date()): Promise<PromotionDTO[]> {
   await ensurePromotionSchema();
   const rows = await prisma.promotion.findMany({
-    where: { isActive: true },
+    where: { isActive: true, archivedAt: null },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
     include: PROMOTION_INCLUDE,
   });
-  return filterPublicPromotions(rows, now).map(mapToDTO);
+  return filterPublicPromotions(rows, now).map(mapPromotionRowToDTO);
 }
 
 export async function getPromotionById(id: string): Promise<PromotionDTO | null> {
@@ -91,7 +46,7 @@ export async function getPromotionById(id: string): Promise<PromotionDTO | null>
     where: { id },
     include: PROMOTION_INCLUDE,
   });
-  return row ? mapToDTO(row) : null;
+  return row ? mapPromotionRowToDTO(row) : null;
 }
 
 export async function getPromotionsByIds(ids: readonly string[]): Promise<PromotionDTO[]> {
@@ -101,7 +56,7 @@ export async function getPromotionsByIds(ids: readonly string[]): Promise<Promot
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
     include: PROMOTION_INCLUDE,
   });
-  return rows.map(mapToDTO);
+  return rows.map(mapPromotionRowToDTO);
 }
 
 async function syncLinkedProductPrices(
@@ -137,7 +92,7 @@ export async function createPromotion(data: ValidatedPromotionInput): Promise<Pr
     return promo;
   });
 
-  return mapToDTO(created);
+  return mapPromotionRowToDTO(created);
 }
 
 export async function updatePromotion(
@@ -148,17 +103,29 @@ export async function updatePromotion(
   const { items, ...scalarData } = data;
 
   const updated = await prisma.$transaction(async (tx) => {
+    const prevItems = await tx.promotionItem.findMany({
+      where: { promotionId: id },
+      select: { productId: true },
+    });
     await tx.promotionItem.deleteMany({ where: { promotionId: id } });
     const promo = await tx.promotion.update({
       where: { id },
-      data: { ...scalarData, items: items.length > 0 ? { create: items } : undefined },
+      data: {
+        ...scalarData,
+        archivedAt: scalarData.isActive ? null : undefined,
+        items: items.length > 0 ? { create: items } : undefined,
+      },
       include: PROMOTION_INCLUDE,
     });
-    await syncLinkedProductPrices(tx, scalarData.isActive, scalarData.startDate, scalarData.endDate, items);
+    const affectedIds = [
+      ...prevItems.map((i) => i.productId),
+      ...items.map((i) => i.productId),
+    ];
+    await reconcileProductPromoPrices(tx, affectedIds);
     return promo;
   });
 
-  return mapToDTO(updated);
+  return mapPromotionRowToDTO(updated);
 }
 
 export async function deletePromotion(id: string): Promise<void> {

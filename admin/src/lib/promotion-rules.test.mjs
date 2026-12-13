@@ -4,6 +4,7 @@ import {
   filterActivePromotions,
   filterPublicPromotions,
   getPromotionStatus,
+  partitionPromotionsByHistory,
   resolvePublicUrl,
   validatePromotionInput,
 } from "./promotion-rules.ts";
@@ -149,6 +150,83 @@ describe("promotion-rules", () => {
     assert.deepEqual(
       visible.map((p) => p.id),
       ["active", "sched"]
+    );
+  });
+
+  it("treats archived promotions as ARCHIVED and excludes them from public listings", () => {
+    const now = new Date("2026-12-15T12:00:00.000Z");
+    const archived = {
+      id: "arch",
+      isActive: true,
+      archivedAt: new Date("2026-12-14T10:00:00.000Z"),
+      startDate: null,
+      endDate: null,
+      sortOrder: 0,
+    };
+
+    assert.equal(getPromotionStatus(archived, now), "ARCHIVED");
+    assert.deepEqual(filterActivePromotions([archived], now), []);
+    assert.deepEqual(filterPublicPromotions([archived], now), []);
+  });
+
+  it("partitions promotions into current (ACTIVE/SCHEDULED) and history (ARCHIVED/EXPIRED/INACTIVE)", () => {
+    const now = new Date("2026-12-15T12:00:00.000Z");
+    const list = [
+      {
+        id: "sched",
+        isActive: true,
+        archivedAt: null,
+        startDate: new Date("2026-12-16T00:00:00.000Z"),
+        endDate: null,
+        sortOrder: 0,
+        updatedAt: "2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "active",
+        isActive: true,
+        archivedAt: null,
+        startDate: new Date("2026-12-10T00:00:00.000Z"),
+        endDate: new Date("2026-12-20T00:00:00.000Z"),
+        sortOrder: 1,
+        updatedAt: "2026-12-11T00:00:00.000Z",
+      },
+      {
+        id: "expired",
+        isActive: true,
+        archivedAt: null,
+        startDate: null,
+        endDate: new Date("2026-12-12T00:00:00.000Z"),
+        sortOrder: 0,
+        updatedAt: "2026-12-12T00:00:00.000Z",
+      },
+      {
+        id: "inactive",
+        isActive: false,
+        archivedAt: null,
+        startDate: null,
+        endDate: null,
+        sortOrder: 0,
+        updatedAt: "2026-12-13T00:00:00.000Z",
+      },
+      {
+        id: "archived",
+        isActive: false,
+        archivedAt: "2026-12-14T15:00:00.000Z",
+        startDate: null,
+        endDate: null,
+        sortOrder: 0,
+        updatedAt: "2026-12-14T15:00:00.000Z",
+      },
+    ];
+
+    const { current, history } = partitionPromotionsByHistory(list, now);
+    assert.deepEqual(
+      current.map((p) => p.id),
+      ["active", "sched"]
+    );
+    assert.deepEqual(
+      history.map((p) => p.id),
+      ["archived", "inactive", "expired"]
     );
   });
 });

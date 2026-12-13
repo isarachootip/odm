@@ -98,7 +98,9 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   `ALTER TABLE "Promotion"
     ADD COLUMN IF NOT EXISTS "bannerTitle" TEXT,
     ADD COLUMN IF NOT EXISTS "footerText" TEXT,
-    ADD COLUMN IF NOT EXISTS "lineOrderUrl" TEXT`,
+    ADD COLUMN IF NOT EXISTS "lineOrderUrl" TEXT,
+    ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3)`,
+  `CREATE INDEX IF NOT EXISTS "Promotion_archivedAt_idx" ON "Promotion"("archivedAt")`,
   `CREATE TABLE IF NOT EXISTS "PromotionItem" (
     "id" TEXT NOT NULL,
     "promotionId" TEXT NOT NULL,

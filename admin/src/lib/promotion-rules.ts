@@ -1,20 +1,12 @@
-import type {
-  PromotionItemInput,
-  PromotionStatus,
-  PromotionValidationResult,
-} from "./promotion-types";
-
+import type { PromotionItemInput, PromotionStatus, PromotionValidationResult } from "./promotion-types";
 export type {
-  PromotionDTO,
-  PromotionItemDTO,
-  PromotionItemInput,
-  PromotionStatus,
-  PromotionValidationResult,
-  ValidatedPromotionInput,
+  PromotionDTO, PromotionItemDTO, PromotionItemInput,
+  PromotionStatus, PromotionValidationResult, ValidatedPromotionInput,
 } from "./promotion-types";
 
 interface ScheduleLike {
   isActive: boolean;
+  archivedAt?: Date | string | null;
   startDate: Date | string | null;
   endDate: Date | string | null;
 }
@@ -141,6 +133,7 @@ function toTimestamp(value: Date | string | null): number | null {
 }
 
 export function getPromotionStatus(promo: ScheduleLike, now: Date = new Date()): PromotionStatus {
+  if (promo.archivedAt) return "ARCHIVED";
   if (!promo.isActive) return "INACTIVE";
   const nowMs = now.getTime();
   const startMs = toTimestamp(promo.startDate);
@@ -171,6 +164,16 @@ export function filterPublicPromotions<T extends ScheduleLike & { sortOrder: num
       return st === "ACTIVE" || st === "SCHEDULED";
     })
     .sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+}
+
+export function partitionPromotionsByHistory<
+  T extends ScheduleLike & { sortOrder: number; updatedAt?: Date | string | null },
+>(promotions: readonly T[], now: Date = new Date()): { current: T[]; history: T[] } {
+  const current = filterPublicPromotions(promotions, now);
+  const currentSet = new Set(current);
+  const historyTs = (item: T): number => toTimestamp(item.archivedAt ?? null) ?? toTimestamp(item.updatedAt ?? null) ?? 0;
+  const history = promotions.filter((item) => !currentSet.has(item)).sort((a, b) => historyTs(b) - historyTs(a));
+  return { current, history };
 }
 
 export function resolvePublicUrl(url: string | null | undefined, baseUrl: string): string | null {

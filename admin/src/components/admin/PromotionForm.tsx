@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { PromotionDTO } from "@/lib/promotion-rules";
 import type { BranchOption } from "./LinePromotionSendDialog";
 import { PromotionImageField } from "./PromotionImageField";
+import { PromotionScheduleFields } from "./PromotionScheduleFields";
 import {
   PromotionSkuEditor,
   type CampaignSkuRow,
@@ -84,17 +85,24 @@ export function PromotionForm({ initialData = null, branches, products }: Promot
     }
   };
 
-  const handleDelete = async (): Promise<void> => {
-    if (!initialData || !window.confirm("ยืนยันลบแคมเปญนี้?")) return;
+  const handleArchiveOrRestore = async (): Promise<void> => {
+    if (!initialData) return;
+    const isArchived = Boolean(initialData.archivedAt);
+    if (!isArchived && !window.confirm("ยืนยันยกเลิกและย้ายแคมเปญนี้ไปที่ประวัติโปรโมชัน? (สามารถกู้คืนได้ภายหลัง)")) {
+      return;
+    }
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/promotions/${initialData.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
-      toast.success("ลบแคมเปญเรียบร้อย");
+      const res = await fetch(
+        isArchived ? `/api/admin/promotions/${initialData.id}/restore` : `/api/admin/promotions/${initialData.id}`,
+        { method: isArchived ? "POST" : "DELETE" }
+      );
+      if (!res.ok) throw new Error("Action failed");
+      toast.success(isArchived ? "กู้คืนแคมเปญกลับหน้าใช้งานเรียบร้อย" : "ย้ายแคมเปญไปที่ประวัติและเคลียร์ราคา SKU เรียบร้อย");
       router.push("/admin/promotions");
       router.refresh();
     } catch {
-      toast.error("ลบแคมเปญไม่สำเร็จ");
+      toast.error(isArchived ? "กู้คืนแคมเปญไม่สำเร็จ" : "ย้ายแคมเปญไปประวัติไม่สำเร็จ");
       setLoading(false);
     }
   };
@@ -135,57 +143,26 @@ export function PromotionForm({ initialData = null, branches, products }: Promot
 
       <PromotionSkuEditor products={products} items={skuItems} onChange={setSkuItems} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium mb-1">แถบข้อความด้านล่าง (Footer Bar)</label>
-          <input type="text" className="w-full p-2 border rounded-lg text-sm" value={form.footerText} onChange={(e) => setForm({ ...form, footerText: e.target.value })} placeholder="สั่งล่วงหน้า สะดวก รวดเร็ว พร้อมรับทันที!" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">ลิงก์สั่งผ่าน LINE (LINE CTA)</label>
-          <input type="text" className="w-full p-2 border rounded-lg text-sm" value={form.lineOrderUrl} onChange={(e) => setForm({ ...form, lineOrderUrl: e.target.value })} placeholder="https://lin.ee/zHNI1PO" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">ข้อความปุ่ม (LINE ≤ 12 ตัวอักษร)</label>
-          <input type="text" className="w-full p-2 border rounded-lg text-sm" value={form.actionLabel} onChange={(e) => setForm({ ...form, actionLabel: e.target.value })} placeholder="ดูโปรโมชัน" />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">ลิงก์ปลายทางกำหนดเอง (เว้นว่าง = หน้า Campaign นี้)</label>
-          <input type="text" className="w-full p-2 border rounded-lg text-sm" value={form.actionUrl} onChange={(e) => setForm({ ...form, actionUrl: e.target.value })} placeholder="เว้นว่างเพื่อใช้ /promotions/[id] อัตโนมัติ" />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-sm font-medium mb-1">วันที่เริ่ม</label>
-          <input type="date" className="w-full p-2 border rounded-lg text-sm" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">วันสิ้นสุด</label>
-          <input type="date" className="w-full p-2 border rounded-lg text-sm" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">สาขา (ตัวเลือก)</label>
-          <select className="w-full p-2 border rounded-lg text-sm" value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
-            <option value="">ทุกสาขา</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-6 pt-1">
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
-          เปิดใช้งาน (Active)
-        </label>
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium">ลำดับแสดงผล</label>
-          <input type="number" className="w-20 p-1.5 border rounded-lg text-sm" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number.parseInt(e.target.value, 10) || 0 })} />
-        </div>
-      </div>
+      <PromotionScheduleFields
+        values={form}
+        branches={branches}
+        onPatch={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+      />
 
       <div className="flex justify-between pt-4 border-t">
         {initialData ? (
-          <button type="button" onClick={handleDelete} disabled={loading} className="px-4 py-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg text-sm font-medium">ลบแคมเปญ</button>
+          <button
+            type="button"
+            onClick={handleArchiveOrRestore}
+            disabled={loading}
+            className={
+              initialData.archivedAt
+                ? "px-4 py-2 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-sm font-medium"
+                : "px-4 py-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg text-sm font-medium"
+            }
+          >
+            {initialData.archivedAt ? "กู้คืนจากประวัติ" : "ยกเลิก / ย้ายไปประวัติ"}
+          </button>
         ) : <div />}
         <div className="flex gap-2">
           <button type="button" onClick={() => router.push("/admin/promotions")} className="px-4 py-2 text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-medium">ยกเลิก</button>

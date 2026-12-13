@@ -3,10 +3,10 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { validatePromotionInput } from "@/lib/promotion-rules";
 import {
-  deletePromotion,
   getPromotionById,
   updatePromotion,
 } from "@/lib/promotion-service";
+import { archivePromotion } from "@/lib/promotion-lifecycle-service";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -62,12 +62,18 @@ export async function DELETE(_req: Request, context: RouteContext): Promise<Next
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const { id } = await context.params;
-    await deletePromotion(id);
+    const archived = await archivePromotion(id);
+    if (!archived) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    revalidatePath("/");
+    revalidatePath("/products");
     revalidatePath("/promotions");
     revalidatePath(`/promotions/${id}`);
-    return NextResponse.json({ ok: true });
+    revalidatePath("/admin/promotions");
+    return NextResponse.json({ ok: true, promotion: archived });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to delete promotion";
+    const message = err instanceof Error ? err.message : "Failed to archive promotion";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
