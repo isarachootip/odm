@@ -1,6 +1,7 @@
 import { HeroCarousel } from "@/components/layout/HeroCarousel";
 import { ProductCard } from "@/components/product/ProductCard";
 import { prisma } from "@/lib/prisma";
+import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
 import { Product } from "@/types";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { getTranslations } from "next-intl/server";
 export const dynamic = "force-dynamic";
 
 async function getFeaturedProducts() {
+  await ensureCatalogBranchSchema();
   const products = await prisma.product.findMany({
     take: 8,
     orderBy: { createdAt: 'desc' },

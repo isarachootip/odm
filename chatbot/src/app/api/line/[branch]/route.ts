@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import * as line from "@line/bot-sdk";
 import { createCarousel, createCategoryBubble, createProductBubble, createCartBubble, createOptionBubble, createOrderFoodBubble } from "../../../../lib/flex-templates";
 import { prisma } from "../../../../lib/db";
 import { ensureFulfillmentSchema } from "../../../../lib/ensure-schema";
+import {
+    buildActiveCategoryBranchWhere,
+    buildActiveProductBranchWhere,
+} from "../../../../lib/branch-catalog-visibility";
+import { getProductBranchAvailability } from "../../../../lib/branch-catalog-service";
 import { getShopConfigForBranch } from "../../../../lib/shop-config";
 import { handleCheckoutFlow, startCheckout, handlePaymentSlip, handleOrderCompletion, handleOrderCancellation } from "../../../../lib/checkout-handler";
 import { handleRegistrationFlow } from "../../../../lib/registration-handler";
@@ -269,7 +275,12 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
 
                     try {
                         const products = await prisma.product.findMany({
-                            where: { isDailySpecial: true, isActive: true },
+                            where: {
+                                AND: [
+                                    { isDailySpecial: true },
+                                    buildActiveProductBranchWhere(branchConfig.branchId),
+                                ],
+                            },
                             take: 12,
                             orderBy: { name: 'asc' }
                         });
@@ -328,26 +339,25 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                         const isPreorder = (currentSession?.tempData as any)?.isPreorder;
                         const preorderDateTime = (currentSession?.tempData as any)?.preorderDateTime;
 
-                        let productWhere: any = {
-                            Category: { name: categoryName },
-                            isActive: true
-                        };
+                        const productFilters: Prisma.ProductWhereInput[] = [
+                            { Category: { name: categoryName } },
+                            buildActiveProductBranchWhere(branchConfig.branchId),
+                        ];
 
                         if (isPreorder && preorderDateTime) {
                             const datePart = typeof preorderDateTime === 'string' ? preorderDateTime.substring(0, 10) : '';
                             const dayOfWeek = datePart ? new Date(datePart + 'T12:00:00Z').getUTCDay() : new Date().getUTCDay();
                             
-                            productWhere = {
-                                ...productWhere,
+                            productFilters.push({
                                 OR: [
                                     { availableDays: { equals: [] } },
                                     { availableDays: { has: dayOfWeek } }
                                 ]
-                            };
+                            });
                         }
 
                         const products = await prisma.product.findMany({
-                            where: productWhere,
+                            where: { AND: productFilters },
                             take: 12, // LINE Carousel allows up to 12 bubbles max
                             orderBy: { name: 'asc' }
                         });
@@ -608,27 +618,33 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             ]
                         };
 
-                        let productCountWhere: any = { isActive: true };
+                        const productCountFilters: Prisma.ProductWhereInput[] = [
+                            buildActiveProductBranchWhere(branchConfig.branchId),
+                        ];
                         if (isPreorder && preorderDateTime) {
                             const datePart = typeof preorderDateTime === 'string' ? preorderDateTime.substring(0, 10) : '';
                             const dayOfWeek = datePart ? new Date(datePart + 'T12:00:00Z').getUTCDay() : new Date().getUTCDay();
 
-                            productCountWhere = {
-                                isActive: true,
+                            productCountFilters.push({
                                 OR: [
                                     { availableDays: { equals: [] } },
                                     { availableDays: { has: dayOfWeek } }
                                 ]
-                            };
+                            });
                         }
 
                         let categories = await prisma.category.findMany({
-                            where: isPreorder ? preorderCondition : { NOT: preorderCondition },
+                            where: {
+                                AND: [
+                                    buildActiveCategoryBranchWhere(branchConfig.branchId),
+                                    isPreorder ? preorderCondition : { NOT: preorderCondition },
+                                ],
+                            },
                             include: {
                                 _count: { 
                                     select: { 
                                         Product: {
-                                            where: productCountWhere
+                                            where: { AND: productCountFilters }
                                         } 
                                     } 
                                 }
@@ -677,6 +693,16 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     if (!productId) continue;
 
                     try {
+                        const availability = await getProductBranchAvailability(productId, branchConfig.branchId);
+                        if (!availability.exists) continue;
+                        if (!availability.available) {
+                            await client.replyMessage({
+                                replyToken: replyToken,
+                                messages: [{ type: "text", text: `ขออภัยค่ะ เมนู "${availability.productName || "สินค้านี้"}" ปิดจำหน่ายชั่วคราวในสาขานี้ค่ะ 🙏` }]
+                            });
+                            continue;
+                        }
+
                         const product = await prisma.product.findUnique({ where: { id: productId } });
                         if (!product) continue;
 
@@ -727,6 +753,16 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     if (!productId || !optionIndexStr) continue;
 
                     try {
+                        const availability = await getProductBranchAvailability(productId, branchConfig.branchId);
+                        if (!availability.exists) continue;
+                        if (!availability.available) {
+                            await client.replyMessage({
+                                replyToken: replyToken,
+                                messages: [{ type: "text", text: `ขออภัยค่ะ เมนู "${availability.productName || "สินค้านี้"}" ปิดจำหน่ายชั่วคราวในสาขานี้ค่ะ 🙏` }]
+                            });
+                            continue;
+                        }
+
                         const product = await prisma.product.findUnique({ where: { id: productId } });
                         if (!product) continue;
 

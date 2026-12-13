@@ -1,43 +1,72 @@
 import { prisma } from "./db";
 
-const ALTER_ORDER_SQL = `
-ALTER TABLE "Order"
-  ADD COLUMN IF NOT EXISTS "packagingFee" DECIMAL(65,30) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS "deliveryFee" DECIMAL(65,30) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS "riderName" TEXT,
-  ADD COLUMN IF NOT EXISTS "riderPhone" TEXT,
-  ADD COLUMN IF NOT EXISTS "riderStatus" TEXT DEFAULT 'PENDING'
-`;
-
-const ALTER_SHOP_CONFIG_SQL = `
-ALTER TABLE "ShopConfig"
-  ADD COLUMN IF NOT EXISTS "branchId" TEXT,
-  ADD COLUMN IF NOT EXISTS "isDineInEnabled" BOOLEAN NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS "isTableBookingEnabled" BOOLEAN NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS "isTakeawayEnabled" BOOLEAN NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS "packagingFeeType" TEXT NOT NULL DEFAULT 'PER_ORDER',
-  ADD COLUMN IF NOT EXISTS "packagingFeeAmount" DECIMAL(65,30) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS "freePackagingMinOrder" DECIMAL(65,30) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS "isDeliveryEnabled" BOOLEAN NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS "deliveryFeeFlat" DECIMAL(65,30) NOT NULL DEFAULT 50,
-  ADD COLUMN IF NOT EXISTS "freeDeliveryThreshold" DECIMAL(65,30) DEFAULT 1000,
-  ADD COLUMN IF NOT EXISTS "riderDispatchMode" TEXT NOT NULL DEFAULT 'INTERNAL_LINE',
-  ADD COLUMN IF NOT EXISTS "riderLineGroupId" TEXT,
-  ADD COLUMN IF NOT EXISTS "isPreorderEnabled" BOOLEAN NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS "preorderMinDaysAhead" INTEGER NOT NULL DEFAULT 1,
-  ADD COLUMN IF NOT EXISTS "preorderMaxDaysAhead" INTEGER NOT NULL DEFAULT 7
-`;
+const SCHEMA_STATEMENTS: readonly string[] = [
+  `ALTER TABLE "Order"
+    ADD COLUMN IF NOT EXISTS "packagingFee" DECIMAL(65,30) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "deliveryFee" DECIMAL(65,30) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "riderName" TEXT,
+    ADD COLUMN IF NOT EXISTS "riderPhone" TEXT,
+    ADD COLUMN IF NOT EXISTS "riderStatus" TEXT DEFAULT 'PENDING'`,
+  `ALTER TABLE "ShopConfig"
+    ADD COLUMN IF NOT EXISTS "branchId" TEXT,
+    ADD COLUMN IF NOT EXISTS "isDineInEnabled" BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS "isTableBookingEnabled" BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS "isTakeawayEnabled" BOOLEAN NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS "packagingFeeType" TEXT NOT NULL DEFAULT 'PER_ORDER',
+    ADD COLUMN IF NOT EXISTS "packagingFeeAmount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "freePackagingMinOrder" DECIMAL(65,30) DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "isDeliveryEnabled" BOOLEAN NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS "deliveryFeeFlat" DECIMAL(65,30) NOT NULL DEFAULT 50,
+    ADD COLUMN IF NOT EXISTS "freeDeliveryThreshold" DECIMAL(65,30) DEFAULT 1000,
+    ADD COLUMN IF NOT EXISTS "riderDispatchMode" TEXT NOT NULL DEFAULT 'INTERNAL_LINE',
+    ADD COLUMN IF NOT EXISTS "riderLineGroupId" TEXT,
+    ADD COLUMN IF NOT EXISTS "isPreorderEnabled" BOOLEAN NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS "preorderMinDaysAhead" INTEGER NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS "preorderMaxDaysAhead" INTEGER NOT NULL DEFAULT 7`,
+  `ALTER TABLE "Category"
+    ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`,
+  `CREATE INDEX IF NOT EXISTS "Category_isActive_idx" ON "Category"("isActive")`,
+  `CREATE TABLE IF NOT EXISTS "ProductBranch" (
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "branchId" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ProductBranch_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "ProductBranch_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "ProductBranch_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "ProductBranch_productId_branchId_key" ON "ProductBranch"("productId", "branchId")`,
+  `CREATE INDEX IF NOT EXISTS "ProductBranch_branchId_isActive_idx" ON "ProductBranch"("branchId", "isActive")`,
+  `CREATE INDEX IF NOT EXISTS "ProductBranch_productId_idx" ON "ProductBranch"("productId")`,
+  `CREATE TABLE IF NOT EXISTS "CategoryBranch" (
+    "id" TEXT NOT NULL,
+    "categoryId" TEXT NOT NULL,
+    "branchId" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CategoryBranch_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "CategoryBranch_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "Category"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "CategoryBranch_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CategoryBranch_categoryId_branchId_key" ON "CategoryBranch"("categoryId", "branchId")`,
+  `CREATE INDEX IF NOT EXISTS "CategoryBranch_branchId_isActive_idx" ON "CategoryBranch"("branchId", "isActive")`,
+  `CREATE INDEX IF NOT EXISTS "CategoryBranch_categoryId_idx" ON "CategoryBranch"("categoryId")`,
+];
 
 let schemaSyncPromise: Promise<void> | null = null;
 
 /**
- * Idempotently ensures new fulfillment columns exist on Order and ShopConfig.
+ * Idempotently ensures fulfillment and branch-catalog columns/tables exist.
  */
 export async function ensureFulfillmentSchema(): Promise<void> {
   if (!schemaSyncPromise) {
     schemaSyncPromise = (async () => {
-      await prisma.$executeRawUnsafe(ALTER_ORDER_SQL);
-      await prisma.$executeRawUnsafe(ALTER_SHOP_CONFIG_SQL);
+      for (const sql of SCHEMA_STATEMENTS) {
+        await prisma.$executeRawUnsafe(sql);
+      }
     })().catch((err: unknown) => {
       schemaSyncPromise = null;
       console.error("[ensureFulfillmentSchema] Failed to sync schema:", err);
@@ -47,3 +76,5 @@ export async function ensureFulfillmentSchema(): Promise<void> {
 
   return schemaSyncPromise;
 }
+
+export const ensureCatalogBranchSchema = ensureFulfillmentSchema;

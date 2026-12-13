@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { prisma as db } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { CustomerDetailClient } from "@/components/admin/CustomerDetailClient";
@@ -5,6 +6,9 @@ import { CustomerDetailClient } from "@/components/admin/CustomerDetailClient";
 export const dynamic = "force-dynamic";
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+    const session = await auth();
+    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
     const { id } = await params;
     const customer = await db.customerProfile.findUnique({
         where: { id: id },

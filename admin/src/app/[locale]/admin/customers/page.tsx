@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { CustomersClient } from "@/components/admin/CustomersClient";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -7,6 +8,9 @@ import { prisma as db } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function CustomersPage() {
+    const session = await auth();
+    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
     const customers = await db.customerProfile.findMany({
         include: {
             _count: {

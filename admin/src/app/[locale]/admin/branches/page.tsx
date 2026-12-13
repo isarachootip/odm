@@ -1,9 +1,13 @@
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import BranchClientPage from "./BranchClientPage";
 
 export const dynamic = "force-dynamic";
 
 export default async function BranchesPage() {
+    const session = await auth();
+    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
     const branches = await prisma.branch.findMany({
         orderBy: { createdAt: 'desc' }
     });

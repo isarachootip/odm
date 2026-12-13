@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { EvaluationStats } from "@/components/admin/EvaluationStats";
 import { EvaluationList } from "@/components/admin/EvaluationList";
 import { prisma as db } from "@/lib/prisma";
@@ -5,6 +6,9 @@ import { prisma as db } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function EvaluationPage() {
+    const session = await auth();
+    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
     const reviews = await db.review.findMany({
         include: {
             order: {

@@ -1,7 +1,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
-import { Product } from "@prisma/client";
+import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
 
 export async function POST(req: Request) {
     try {
@@ -36,7 +36,24 @@ export async function POST(req: Request) {
             }
         }
 
-        // 2. Fetch Product to get current price and info
+        // 2. Check Branch Availability & Fetch Product
+        const effectiveBranchCode = branchCode || session.branchCode || "odm";
+        const availability = await checkProductAvailabilityByBranchCode(
+            productId,
+            effectiveBranchCode
+        );
+
+        if (!availability.exists) {
+            return NextResponse.json({ error: "Product not found" }, { status: 404 });
+        }
+
+        if (!availability.available) {
+            return NextResponse.json(
+                { error: "ขออภัย สินค้านี้ปิดจำหน่ายชั่วคราวในสาขานี้" },
+                { status: 400 }
+            );
+        }
+
         const product = await prisma.product.findUnique({
             where: { id: productId }
         });

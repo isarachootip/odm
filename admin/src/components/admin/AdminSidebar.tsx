@@ -19,25 +19,30 @@ import {
 import { Button } from "@/components/ui/button";
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/orders", label: "Orders", icon: Package },
-  { href: "/admin/queue", label: "Queue Monitor", icon: Monitor },
-  { href: "/admin/products", label: "Products", icon: ShoppingBag },
-  { href: "/admin/categories", label: "Categories", icon: Package },
-  { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/banners", label: "Banners", icon: Monitor },
-  { href: "/admin/customers", label: "Customers", icon: Users },
-  { href: "/admin/evaluations", label: "Evaluations", icon: Settings },
-  { href: "/admin/bank", label: "Payment Settings", icon: Settings },
-  { href: "/admin/shop-config", label: "Shop Config", icon: Settings },
-  { href: "/admin/branches", label: "Branches", icon: Settings },
-  { href: "/admin/tables", label: "Tables (จัดการโต๊ะ)", icon: UtensilsCrossed },
-  { href: "/admin/km", label: "KM & System Manual", icon: BookOpen, isKm: true },
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/orders", label: "Orders", icon: Package, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/queue", label: "Queue Monitor", icon: Monitor, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/products", label: "Products", icon: ShoppingBag, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/categories", label: "Categories", icon: Package, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN", "SUPERVISOR"] },
+  { href: "/admin/banners", label: "Banners", icon: Monitor, roles: ["ADMIN"] },
+  { href: "/admin/customers", label: "Customers", icon: Users, roles: ["ADMIN"] },
+  { href: "/admin/evaluations", label: "Evaluations", icon: Settings, roles: ["ADMIN"] },
+  { href: "/admin/bank", label: "Payment Settings", icon: Settings, roles: ["ADMIN"] },
+  { href: "/admin/shop-config", label: "Shop Config", icon: Settings, roles: ["ADMIN"] },
+  { href: "/admin/branches", label: "Branches", icon: Settings, roles: ["ADMIN"] },
+  { href: "/admin/tables", label: "Tables (จัดการโต๊ะ)", icon: UtensilsCrossed, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
+  { href: "/admin/km", label: "KM & System Manual", icon: BookOpen, isKm: true, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
 ];
 
-export function AdminSidebar() {
+interface AdminSidebarProps {
+  userRole: string;
+}
+
+export function AdminSidebar({ userRole }: AdminSidebarProps) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(userRole));
 
   const isActive = (href: string) => {
     if (href === "/admin") {
@@ -100,7 +105,7 @@ export function AdminSidebar() {
 
         {/* Navigation List */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
 

@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { checkProductAvailabilityByBranchCode } from "./branch-catalog-service";
 import * as line from "@line/bot-sdk";
 import fs from "fs";
 import path from "path";
@@ -132,6 +133,22 @@ export async function startCheckout(
     const preorderDateTime = sessionTempData.preorderDateTime;
 
     for (const item of cartItems) {
+        const availability = await checkProductAvailabilityByBranchCode(
+            item.productId,
+            session.branchCode
+        );
+
+        if (!availability.exists || !availability.available) {
+            await client.replyMessage({
+                replyToken,
+                messages: [{
+                    type: "text",
+                    text: `⚠️ ขออภัยค่ะ สินค้า '${availability.productName || item.name || "ในตะกร้า"}' ปิดจำหน่ายชั่วคราวในสาขานี้แล้ว กรุณานำออกจากตะกร้าก่อนสั่งซื้อค่ะ`
+                }]
+            });
+            return;
+        }
+
         const product = await prisma.product.findUnique({
             where: { id: item.productId },
             include: { Category: true }

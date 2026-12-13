@@ -30,6 +30,7 @@ model Product {
   Category       Category?        @relation(fields: [categoryId], references: [id])
   variants       ProductVariant[]
   WishlistItem   WishlistItem[]
+  branchConfigs  ProductBranch[]
 
   @@index([categoryId, isActive])
   @@index([isActive])
@@ -163,14 +164,18 @@ model OrderItem {
 }
 
 model Category {
-  id             String     @id @default(cuid())
+  id             String           @id @default(cuid())
   name           String
-  slug           String     @unique
+  slug           String           @unique
   image          String?
   parentId       String?
-  Category       Category?  @relation("CategoryToCategory", fields: [parentId], references: [id])
-  other_Category Category[] @relation("CategoryToCategory")
+  isActive       Boolean          @default(true)
+  Category       Category?        @relation("CategoryToCategory", fields: [parentId], references: [id])
+  other_Category Category[]       @relation("CategoryToCategory")
   Product        Product[]
+  branchConfigs  CategoryBranch[]
+
+  @@index([isActive])
 }
 
 model User {
@@ -355,6 +360,38 @@ model Branch {
   Orders                 Order[]
   ShopConfigs            ShopConfig[]
   DiningTables           DiningTable[]
+  ProductBranches        ProductBranch[]
+  CategoryBranches       CategoryBranch[]
+}
+
+model ProductBranch {
+  id        String   @id @default(cuid())
+  productId String
+  branchId  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, branchId])
+  @@index([branchId, isActive])
+  @@index([productId])
+}
+
+model CategoryBranch {
+  id         String   @id @default(cuid())
+  categoryId String
+  branchId   String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  branch     Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, branchId])
+  @@index([branchId, isActive])
+  @@index([categoryId])
 }
 
 model CustomerProfile {

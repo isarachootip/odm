@@ -4,10 +4,12 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { Product } from "@/types";
 import { Button } from "@/components/ui/button";
 import { prisma } from "@/lib/prisma";
+import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
 
 export const dynamic = "force-dynamic";
 
 async function getProducts(searchParams: { category?: string; min?: string; max?: string; q?: string }) {
+    await ensureCatalogBranchSchema();
     // Basic filtering logic
     const where: any = {};
     if (searchParams.category) {

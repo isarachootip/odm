@@ -1,11 +1,12 @@
 
-import { PrismaClient } from "@prisma/client";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
 
 export const dynamic = "force-dynamic";
 
 export default async function CategoriesPage() {
+    await ensureCatalogBranchSchema();
     const categories = await prisma.category.findMany({
         orderBy: {
             name: "asc",

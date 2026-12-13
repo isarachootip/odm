@@ -1,9 +1,13 @@
+import { auth } from "@/auth";
 import { getPaymentConfigs } from "@/actions/payment-config";
 import PaymentConfigClient from "@/components/admin/PaymentConfigClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function BankConfigPage() {
+    const session = await auth();
+    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
     const configs = await getPaymentConfigs();
 
     return (
