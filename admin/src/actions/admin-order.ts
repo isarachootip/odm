@@ -23,7 +23,7 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
         try {
             // Using the chatbot's public URL (or internal header if on same Vercel network)
             // Replace with actual Chatbot URL
-            const CHATBOT_URL = process.env.CHATBOT_URL || "https://chat.jhousec.online";
+            const CHATBOT_URL = process.env.CHATBOT_URL || "https://chat.mamsoi8.online";
             fetch(`${CHATBOT_URL}/api/internal/notify-status`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

@@ -158,8 +158,8 @@ export default async function KnowledgeManagementPage() {
                         <tbody className="divide-y divide-slate-200">
                             <tr className="hover:bg-slate-50">
                                 <td className="p-3 font-semibold text-slate-900">LINE Chatbot</td>
-                                <td className="p-3 font-mono text-blue-600">https://chat.jhousec.online</td>
-                                <td className="p-3 font-mono text-xs">CHATBOT_URL="https://chat.jhousec.online"</td>
+                                <td className="p-3 font-mono text-blue-600">https://chat.mamsoi8.online</td>
+                                <td className="p-3 font-mono text-xs">CHATBOT_URL="https://chat.mamsoi8.online"</td>
                                 <td className="p-3 text-slate-600">Webhook รับส่งข้อความ LINE, สร้าง QR Code, ตรวจสลิป, เสิร์ฟรูปภาพ</td>
                             </tr>
                             <tr className="hover:bg-slate-50">
@@ -187,7 +187,7 @@ export default async function KnowledgeManagementPage() {
                         </h3>
                         <p className="text-sm text-slate-600 mt-2">
                             <strong>สาเหตุ:</strong> เกิดจากตัวแปร <code className="font-mono text-xs">CHATBOT_URL</code> ชี้ผิดโดเมน (เช่น ไปชี้ที่เว็บ Admin ซึ่งไม่มี API QR) หรือ Header ขาด <code className="font-mono text-xs">Content-Length</code> ทำให้ LINE Image Proxy ปฏิเสธการดาวน์โหลด<br />
-                            <strong>วิธีแก้:</strong> ตั้งค่าใน Coolify Dashboard ให้ <code className="font-mono text-xs">CHATBOT_URL=https://chat.jhousec.online</code> และใช้ API ล่าสุดที่มีการแปลงเป็น Uint8Array และใส่ Content-Length Header
+                            <strong>วิธีแก้:</strong> ตั้งค่าใน Coolify Dashboard ให้ <code className="font-mono text-xs">CHATBOT_URL=https://chat.mamsoi8.online</code> และใช้ API ล่าสุดที่มีการแปลงเป็น Uint8Array และใส่ Content-Length Header
                         </p>
                     </div>
 

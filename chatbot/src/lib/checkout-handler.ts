@@ -896,7 +896,7 @@ async function createOrderFromSession(
 
             // Generate QR Code only for PromptPay
             if (paymentConfig.paymentType === "PROMPTPAY" && paymentConfig.promptpayNumber) {
-                const baseUrl = (process.env.CHATBOT_URL || "https://chat.jhousec.online").replace(/\/$/, "");
+                const baseUrl = (process.env.CHATBOT_URL || "https://chat.mamsoi8.online").replace(/\/$/, "");
                 const qrUrl = `${baseUrl}/api/v1/qr/${order.id}.png`;
                 console.log(`Generated QR URL: ${qrUrl}`);
 
@@ -989,7 +989,7 @@ export async function handlePaymentSlip(
             const filePath = path.join(uploadDir, fileName);
             await fs.promises.writeFile(filePath, compressedBuffer);
             
-            const baseUrl = (process.env.CHATBOT_URL || "https://chat.jhousec.online").replace(/\/$/, "");
+            const baseUrl = (process.env.CHATBOT_URL || "https://chat.mamsoi8.online").replace(/\/$/, "");
             fileUrl = `${baseUrl}/uploads/slips/${fileName}`;
             console.log("Slip saved locally:", fileUrl);
         } catch (storageErr) {
