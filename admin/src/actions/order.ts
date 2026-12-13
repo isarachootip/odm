@@ -3,7 +3,12 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveCampaignProductPricing } from "@/lib/campaign-pricing";
-import { getEffectiveShopConfig } from "@/lib/shop-config-service";
+import { getEffectiveShopConfig, resolveDefaultStorefrontBranch } from "@/lib/shop-config-service";
+import {
+    buildOrderNumberPrefix,
+    computeNextOrderNumber,
+    normalizeBranchCode,
+} from "@/lib/order-number";
 import { ensureFulfillmentSchema, ensurePromotionSchema } from "@/lib/ensure-schema";
 import { revalidatePath } from "next/cache";
 
@@ -30,39 +35,30 @@ interface ShippingInput {
     }
 }
 
-// Helper to generate format: [Branch] + ddmmyy + 0000 (running no)
-async function generateOrderNumber(branchCode: string = 'odm') {
-    const today = new Date();
-    const day = String(today.getDate()).padStart(2, '0');
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const year = String(today.getFullYear()).slice(-2);
-    const datePrefix = `${branchCode.toUpperCase()}${day}${month}${year}`; // e.g. ODM010226
+// Helper to generate format: [BRANCH_UPPER] + YYMMDD + 0000 (running no, Asia/Bangkok)
+async function generateOrderNumber(branchCode: string): Promise<string> {
+    const now = new Date();
+    const normalizedCode = normalizeBranchCode(branchCode);
+    const datePrefix = buildOrderNumberPrefix(normalizedCode, now);
 
-    // Find last order with this prefix
-    const lastOrder = await prisma.order.findFirst({
+    // Query case-insensitively so legacy lowercase prefixes (e.g. hq261213xxxx) continue cleanly
+    const existingOrders = await prisma.order.findMany({
         where: {
             orderNumber: {
-                startsWith: datePrefix
-            }
-        },
-        orderBy: {
-            orderNumber: 'desc'
+                startsWith: datePrefix,
+                mode: "insensitive",
+            },
         },
         select: {
-            orderNumber: true
-        }
+            orderNumber: true,
+        },
     });
 
-    let runningNo = 1;
-    if (lastOrder && lastOrder.orderNumber) {
-        const lastRunningNoStr = lastOrder.orderNumber.slice(-4); // Get last 4 digits
-        const lastRunningNo = parseInt(lastRunningNoStr, 10);
-        if (!isNaN(lastRunningNo)) {
-            runningNo = lastRunningNo + 1;
-        }
-    }
-
-    return `${datePrefix}${String(runningNo).padStart(4, '0')}`;
+    return computeNextOrderNumber(
+        normalizedCode,
+        existingOrders.map((order) => order.orderNumber),
+        now
+    );
 }
 
 export async function createOrder(items: CartItemInput[], shipping: ShippingInput) {
@@ -223,15 +219,12 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
 
         const grandTotal = total + packagingFee + deliveryFee;
 
-        // In the admin dashboard, we will default custom orders to ODM for now
-        // Can be expanded to pass branch via UI later
-        const branchCode = 'odm';
+        // Resolve storefront branch from DB (DEFAULT_BRANCH_CODE -> HQ -> first branch)
+        const branch = await resolveDefaultStorefrontBranch();
+        const branchCode = normalizeBranchCode(branch?.code);
 
-        // Generate Custom Order Number
+        // Generate Custom Order Number ([BRANCH_UPPER]YYMMDDxxxx)
         const customOrderNumber = await generateOrderNumber(branchCode);
-
-        // Fetch branch to get branchId
-        const branch = await prisma.branch.findUnique({ where: { code: branchCode.toUpperCase() } });
 
         // Try to link lineUserId automatically by phone number if a registered CustomerProfile exists
         let autoLineUserId = undefined;
@@ -304,7 +297,7 @@ export async function getPublicOrders(query: string) {
             where: {
                 OR: [
                     { customerPhone: { contains: query } },
-                    { orderNumber: { contains: query } } // Allow searching by Order Number too
+                    { orderNumber: { contains: query, mode: "insensitive" } } // Allow searching by Order Number too
                 ]
             },
             include: {

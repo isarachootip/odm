@@ -25,27 +25,30 @@ export async function POST(req: Request) {
             where: { lineUserId: userId }
         });
 
+        const defaultBranchCode = process.env.DEFAULT_BRANCH_CODE?.trim().toUpperCase() || "HQ";
+        const normalizedBranchCode = branchCode?.trim().toUpperCase() || undefined;
+
         if (!session) {
             session = await prisma.cartSession.create({
                 data: {
                     lineUserId: userId,
                     items: [],
                     state: "BROWSING", // Should be browsing if just adding to cart
-                    branchCode: branchCode || "odm"
+                    branchCode: normalizedBranchCode || defaultBranchCode
                 }
             });
         } else {
             // Update branch code if missing or changed
-            if (branchCode && session.branchCode !== branchCode) {
+            if (normalizedBranchCode && session.branchCode !== normalizedBranchCode) {
                 await prisma.cartSession.update({
                     where: { id: session.id },
-                    data: { branchCode: branchCode }
+                    data: { branchCode: normalizedBranchCode }
                 });
             }
         }
 
         // 2. Check Branch Availability & Fetch Product
-        const effectiveBranchCode = branchCode || session.branchCode || "odm";
+        const effectiveBranchCode = normalizedBranchCode || session.branchCode || defaultBranchCode;
         const availability = await checkProductAvailabilityByBranchCode(
             productId,
             effectiveBranchCode

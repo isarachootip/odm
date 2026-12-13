@@ -77,12 +77,27 @@ export function serializeShopConfig(record: ShopConfig | null): SerializedShopCo
   };
 }
 
-export async function resolveDefaultStorefrontBranchId(): Promise<string | null> {
+export async function resolveDefaultStorefrontBranch(): Promise<{
+  id: string;
+  code: string;
+} | null> {
   const preferredCode = process.env.DEFAULT_BRANCH_CODE?.trim().toUpperCase() || "HQ";
-  const branch = await prisma.branch.findUnique({
+  const preferredBranch = await prisma.branch.findUnique({
     where: { code: preferredCode },
-    select: { id: true },
+    select: { id: true, code: true },
   });
+  if (preferredBranch) {
+    return preferredBranch;
+  }
+
+  return prisma.branch.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, code: true },
+  });
+}
+
+export async function resolveDefaultStorefrontBranchId(): Promise<string | null> {
+  const branch = await resolveDefaultStorefrontBranch();
   return branch?.id ?? null;
 }
 

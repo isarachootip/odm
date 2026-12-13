@@ -16,6 +16,11 @@ import {
     buildDeliveryQuickReplyItems,
 } from "./delivery-options";
 import { awardOrderPoints } from "./loyalty-service";
+import {
+    buildOrderNumberPrefix,
+    computeNextOrderNumber,
+    normalizeBranchCode,
+} from "./order-number";
 
 type TempData = {
     name?: string;
@@ -688,48 +693,59 @@ async function handleTableSelectionInput(
 }
 
 /**
- * Generate Custom Order Number ([Branch]YYMMDDxxxx)
- * Example: odm2602180001 or bkm2602180001
+ * Generate Custom Order Number ([BRANCH_UPPER]YYMMDDxxxx, Asia/Bangkok)
+ * Example: HQ2612130001 or BKM2612130001
  */
-async function generateOrderNumber(branchCode: string = 'odm') {
-    const today = new Date();
-    // Use local time for date string generation to ensure consistency with user expectation
-    const offset = today.getTimezoneOffset() * 60000;
-    const localToday = new Date(today.getTime() - offset);
+async function generateOrderNumber(branchCode: string): Promise<string> {
+    const now = new Date();
+    const normalizedCode = normalizeBranchCode(branchCode);
+    const datePrefix = buildOrderNumberPrefix(normalizedCode, now);
 
-    const day = String(localToday.getDate()).padStart(2, '0');
-    const month = String(localToday.getMonth() + 1).padStart(2, '0');
-    const year = String(localToday.getFullYear()).slice(-2);
-
-    // Prefix: branchCode + YYMMDD
-    const datePrefix = `${branchCode.toLowerCase()}${year}${month}${day}`;
-
-    // Find last order with this prefix
-    const lastOrder = await prisma.order.findFirst({
+    // Query case-insensitively so legacy lowercase prefixes (e.g. hq261213xxxx) continue cleanly
+    const existingOrders = await prisma.order.findMany({
         where: {
             orderNumber: {
-                startsWith: datePrefix
-            }
-        },
-        orderBy: {
-            orderNumber: 'desc'
+                startsWith: datePrefix,
+                mode: "insensitive",
+            },
         },
         select: {
-            orderNumber: true
-        }
+            orderNumber: true,
+        },
     });
 
-    let runningNo = 1;
-    if (lastOrder && lastOrder.orderNumber) {
-        // Extract suffix (last 4 digits)
-        const lastRunningNoStr = lastOrder.orderNumber.slice(-4);
-        const lastRunningNo = parseInt(lastRunningNoStr, 10);
-        if (!isNaN(lastRunningNo)) {
-            runningNo = lastRunningNo + 1;
-        }
+    return computeNextOrderNumber(
+        normalizedCode,
+        existingOrders.map((order) => order.orderNumber),
+        now
+    );
+}
+
+async function resolveCheckoutBranchCode(sessionBranchCode?: string | null): Promise<string> {
+    if (sessionBranchCode?.trim()) {
+        return normalizeBranchCode(sessionBranchCode);
     }
 
-    return `${datePrefix}${String(runningNo).padStart(4, '0')}`;
+    const envCode = process.env.DEFAULT_BRANCH_CODE?.trim().toUpperCase();
+    if (envCode) {
+        const envBranch = await prisma.branch.findUnique({
+            where: { code: envCode },
+            select: { code: true },
+        });
+        if (envBranch) return envBranch.code;
+    }
+
+    const hqBranch = await prisma.branch.findUnique({
+        where: { code: "HQ" },
+        select: { code: true },
+    });
+    if (hqBranch) return hqBranch.code;
+
+    const firstBranch = await prisma.branch.findFirst({
+        orderBy: { createdAt: "asc" },
+        select: { code: true },
+    });
+    return normalizeBranchCode(firstBranch?.code);
 }
 
 /**
@@ -797,11 +813,10 @@ async function createOrderFromSession(
     const grandTotal = subtotal + packagingFee + deliveryFee;
     // ---------------------------------------------------------
 
-    // Get branch context from session or default to VIDWA for now
-    // We will update this later when webhook supports multiple branches
-    const branchCode = session.branchCode || 'vidwa';
+    // Resolve active branch code from session or DB default (DEFAULT_BRANCH_CODE -> HQ -> first branch)
+    const branchCode = await resolveCheckoutBranchCode(session.branchCode);
 
-    // Generate Custom Order Number
+    // Generate Custom Order Number ([BRANCH_UPPER]YYMMDDxxxx)
     const customOrderNumber = await generateOrderNumber(branchCode);
 
     // Create order

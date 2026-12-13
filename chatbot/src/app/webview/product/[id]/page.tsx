@@ -21,7 +21,10 @@ export default async function ProductPage(props: PageProps) {
   const searchParams = await props.searchParams;
   const { id } = params;
   const userId = searchParams.userId || "";
-  const branchCode = searchParams.branch || "odm";
+  const branchCode =
+    searchParams.branch?.trim().toUpperCase() ||
+    process.env.DEFAULT_BRANCH_CODE?.trim().toUpperCase() ||
+    "HQ";
   const promotionId = searchParams.promotionId || undefined;
 
   const availability = await checkProductAvailabilityByBranchCode(id, branchCode);
