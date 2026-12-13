@@ -1,3 +1,5 @@
+export const DINE_IN_FEATURE_ACTIVE = false;
+
 export interface DeliveryFeatureFlags {
   isDineInEnabled?: boolean | null;
   isTakeawayEnabled?: boolean | null;
@@ -32,7 +34,7 @@ export function buildDeliveryQuickReplyItems(
 ): LineQuickReplyMessageItem[] {
   const items: LineQuickReplyMessageItem[] = [];
 
-  if (config?.isDineInEnabled === true) {
+  if (DINE_IN_FEATURE_ACTIVE && config?.isDineInEnabled === true) {
     items.push({
       type: "action",
       action: { type: "message", label: "🍽️ ทานที่ร้าน (Dine-in)", text: "ทานที่ร้าน" },
@@ -66,7 +68,7 @@ export function buildDeliveryOptionsHint(
 ): string {
   const lines: string[] = [];
 
-  if (config?.isDineInEnabled === true) {
+  if (DINE_IN_FEATURE_ACTIVE && config?.isDineInEnabled === true) {
     lines.push("- พิมพ์ **ทานที่ร้าน**");
   }
   lines.push("- พิมพ์ **รับเอง**");

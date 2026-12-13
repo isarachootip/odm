@@ -34,14 +34,14 @@ describe("buildDeliveryQuickReplyItems", () => {
     assert.deepEqual(texts, ["รับเอง", "Takehome", "จัดส่ง"]);
   });
 
-  it("includes dine-in when isDineInEnabled is true", () => {
+  it("always omits dine-in while dine-in is temporarily disabled even if config flag is true", () => {
     const items = buildDeliveryQuickReplyItems({
       isDineInEnabled: true,
       isTakeawayEnabled: false,
       isDeliveryEnabled: true,
     });
     const texts = items.map((item) => item.action.text);
-    assert.deepEqual(texts, ["ทานที่ร้าน", "รับเอง", "จัดส่ง"]);
+    assert.deepEqual(texts, ["รับเอง", "จัดส่ง"]);
   });
 
   it("defaults safely when config is null", () => {
@@ -64,13 +64,14 @@ describe("buildDeliveryOptionsHint", () => {
     assert.equal(hint.includes("จัดส่ง"), true);
   });
 
-  it("mentions ทานที่ร้าน when dine-in is enabled", () => {
+  it("omits ทานที่ร้าน and keeps รับเอง even when isDineInEnabled is true", () => {
     const hint = buildDeliveryOptionsHint({
       isDineInEnabled: true,
       isTakeawayEnabled: true,
       isDeliveryEnabled: false,
     });
-    assert.equal(hint.includes("ทานที่ร้าน"), true);
+    assert.equal(hint.includes("ทานที่ร้าน"), false);
+    assert.equal(hint.includes("รับเอง"), true);
     assert.equal(hint.includes("จัดส่ง"), false);
   });
 });

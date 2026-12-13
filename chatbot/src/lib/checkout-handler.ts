@@ -10,7 +10,11 @@ import { verifySlip } from "./slip-verifier";
 import { generatePromptPayQR } from "./promptpay";
 import { uploadToMinIO } from "./minio";
 import { getShopConfigForBranch } from "./shop-config";
-import { buildDeliveryOptionsHint, buildDeliveryQuickReplyItems } from "./delivery-options";
+import {
+    DINE_IN_FEATURE_ACTIVE,
+    buildDeliveryOptionsHint,
+    buildDeliveryQuickReplyItems,
+} from "./delivery-options";
 import { awardOrderPoints } from "./loyalty-service";
 
 type TempData = {
@@ -480,6 +484,12 @@ async function handleDeliveryTypeInput(
     const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
 
     if (message.includes("ทานที่ร้าน") || message.includes("dine-in") || message.includes("จองโต๊ะ") || message.includes("โต๊ะ")) {
+        if (!DINE_IN_FEATURE_ACTIVE) {
+            // Dine-in is temporarily closed; treat as Pickup ("รับเอง")
+            const tempData = { ...session.tempData, deliveryType: "PICKUP" };
+            await createOrderFromSession(session, tempData, client, replyToken);
+            return;
+        }
         if (shopConfig && !shopConfig.isDineInEnabled) {
             await client.replyMessage({
                 replyToken,

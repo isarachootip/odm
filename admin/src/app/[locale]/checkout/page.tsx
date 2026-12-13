@@ -269,12 +269,7 @@ export default function CheckoutPage() {
                                             </label>
                                         )}
 
-                                        {shopConfig?.isDineInEnabled && (
-                                            <label className={`flex items-center gap-2 border p-3 rounded-lg cursor-pointer transition-all flex-1 min-w-[120px] ${deliveryType === "DINE_IN" ? "border-orange-500 bg-orange-100/70 font-semibold text-orange-800" : "bg-orange-50/40 border-orange-200"}`}>
-                                                <input type="radio" name="deliveryType" value="DINE_IN" checked={deliveryType === "DINE_IN"} onChange={() => setDeliveryType("DINE_IN")} />
-                                                <span>ทานที่ร้าน (Dine-in)</span>
-                                            </label>
-                                        )}
+                                        {/* ทานที่ร้าน (Dine-in) ปิดไว้ชั่วคราว ใช้เมนู รับเอง (Pick up) แทน */}
                                     </div>
                                 </div>
 
