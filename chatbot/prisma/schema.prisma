@@ -31,6 +31,7 @@ model Product {
   variants       ProductVariant[]
   WishlistItem   WishlistItem[]
   branchConfigs  ProductBranch[]
+  promotionItems PromotionItem[]
 
   @@index([categoryId, isActive])
   @@index([isActive])
@@ -362,6 +363,7 @@ model Branch {
   DiningTables           DiningTable[]
   ProductBranches        ProductBranch[]
   CategoryBranches       CategoryBranch[]
+  promotions             Promotion[]
 }
 
 model ProductBranch {
@@ -474,4 +476,47 @@ model Banner {
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model Promotion {
+  id           String          @id @default(cuid())
+  title        String
+  subtitle     String?
+  badgeText    String?
+  bannerTitle  String?
+  description  String?
+  footerText   String?
+  lineOrderUrl String?
+  imageUrl     String
+  actionLabel  String          @default("คลิก")
+  actionUrl    String?
+  startDate    DateTime?
+  endDate      DateTime?
+  isActive     Boolean         @default(true)
+  archivedAt   DateTime?
+  sortOrder    Int             @default(0)
+  branchId     String?
+  branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  items        PromotionItem[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([archivedAt])
+  @@index([branchId])
+}
+
+model PromotionItem {
+  id          String    @id @default(cuid())
+  promotionId String
+  productId   String
+  promoPrice  Decimal
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, productId])
+  @@index([promotionId, sortOrder])
+  @@index([productId])
 }

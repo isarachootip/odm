@@ -1,11 +1,13 @@
 import { prisma } from "../../../../lib/db";
 import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
+import { resolveCampaignProductPricing } from "../../../../lib/campaign-pricing";
+import { getPromotionForLine } from "../../../../lib/promotion-service";
 import ProductForm from "../../../../components/webview/ProductForm";
 import { notFound } from "next/navigation";
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ userId?: string; branch?: string }>;
+  searchParams: Promise<{ userId?: string; branch?: string; promotionId?: string }>;
 }
 
 export default async function ProductPage(props: PageProps) {
@@ -14,6 +16,7 @@ export default async function ProductPage(props: PageProps) {
   const { id } = params;
   const userId = searchParams.userId || "";
   const branchCode = searchParams.branch || "odm";
+  const promotionId = searchParams.promotionId || undefined;
 
   const availability = await checkProductAvailabilityByBranchCode(id, branchCode);
   if (!availability.exists) {
@@ -36,13 +39,28 @@ export default async function ProductPage(props: PageProps) {
     );
   }
 
-  const product = await prisma.product.findUnique({
-    where: { id },
-  });
+  const [product, campaign] = await Promise.all([
+    prisma.product.findUnique({ where: { id } }),
+    getPromotionForLine(promotionId),
+  ]);
 
   if (!product) {
     notFound();
   }
 
-  return <ProductForm product={product} userId={userId} branchCode={branchCode} />;
+  const pricing = resolveCampaignProductPricing(product, campaign);
+
+  return (
+    <ProductForm
+      product={product}
+      userId={userId}
+      branchCode={branchCode}
+      promotionId={pricing.appliedPromotion?.id}
+      promotionTitle={pricing.appliedPromotion?.title}
+      promotionStatus={pricing.appliedPromotion?.status}
+      resolvedEffectivePrice={pricing.effectivePrice}
+      resolvedRegularPrice={pricing.regularPrice}
+      resolvedIsOnPromotion={pricing.isOnPromotion}
+    />
+  );
 }

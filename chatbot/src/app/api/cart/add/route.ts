@@ -2,12 +2,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
 import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
-import { resolveProductPricing } from "../../../../lib/product-pricing";
+import { resolveCampaignProductPricing } from "../../../../lib/campaign-pricing";
+import { getPromotionForLine } from "../../../../lib/promotion-service";
 
 export async function POST(req: Request) {
     try {
         const body = await req.json();
-        const { userId, productId, quantity, selections, orderType, note, branchCode } = body;
+        const { userId, productId, quantity, selections, orderType, note, branchCode, promotionId } = body;
 
         if (!userId || !productId) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -55,9 +56,10 @@ export async function POST(req: Request) {
             );
         }
 
-        const product = await prisma.product.findUnique({
-            where: { id: productId }
-        });
+        const [product, campaign] = await Promise.all([
+            prisma.product.findUnique({ where: { id: productId } }),
+            getPromotionForLine(typeof promotionId === "string" ? promotionId : undefined),
+        ]);
 
         if (!product) {
             return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -75,8 +77,9 @@ export async function POST(req: Request) {
         //   note: string
         // }
 
-        // 3.1 Calculate Unit Price (Base + Options, date-aware promotion price)
-        let unitPrice = resolveProductPricing(product).effectivePrice;
+        // 3.1 Calculate Unit Price (Base + Options, verified campaign or date-aware promotion price)
+        const pricing = resolveCampaignProductPricing(product, campaign);
+        let unitPrice = pricing.effectivePrice;
         const specs = product.specifications as any;
 
         if (specs && specs.options) {
@@ -137,6 +140,8 @@ export async function POST(req: Request) {
             productId: product.id,
             name: product.name,
             price: unitPrice,
+            promotionId: pricing.appliedPromotion?.id || undefined,
+            promotionTitle: pricing.appliedPromotion?.title || undefined,
             quantity: quantity,
             selectedOptions: friendlyOptions,
             image: product.images && product.images.length > 0 ? product.images[0] : null

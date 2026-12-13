@@ -31,9 +31,25 @@ interface ProductFormProps {
     product: Product;
     userId: string;
     branchCode: string;
+    promotionId?: string;
+    promotionTitle?: string;
+    promotionStatus?: "ACTIVE" | "SCHEDULED";
+    resolvedEffectivePrice?: number;
+    resolvedRegularPrice?: number;
+    resolvedIsOnPromotion?: boolean;
 }
 
-export default function ProductForm({ product, userId, branchCode }: ProductFormProps) {
+export default function ProductForm({
+    product,
+    userId,
+    branchCode,
+    promotionId,
+    promotionTitle,
+    promotionStatus,
+    resolvedEffectivePrice,
+    resolvedRegularPrice,
+    resolvedIsOnPromotion,
+}: ProductFormProps) {
     const router = useRouter();
 
     // States
@@ -58,7 +74,12 @@ export default function ProductForm({ product, userId, branchCode }: ProductForm
     }
     const specs = { options: parsedSpecs?.options || [] };
 
-    const pricing = resolveProductPricing(product);
+    const fallbackPricing = resolveProductPricing(product);
+    const pricing = {
+        regularPrice: resolvedRegularPrice ?? fallbackPricing.regularPrice,
+        effectivePrice: resolvedEffectivePrice ?? fallbackPricing.effectivePrice,
+        isOnPromotion: resolvedIsOnPromotion ?? fallbackPricing.isOnPromotion,
+    };
 
     // Calculate Total Price
     const calculateTotal = () => {
@@ -132,7 +153,8 @@ export default function ProductForm({ product, userId, branchCode }: ProductForm
                     selections,
                     orderType,
                     note,
-                    branchCode
+                    branchCode,
+                    promotionId,
                 })
             });
 
@@ -186,6 +208,14 @@ export default function ProductForm({ product, userId, branchCode }: ProductForm
 
             {/* Content */}
             <div className="bg-white -mt-6 rounded-t-3xl relative p-6 shadow-sm">
+                {promotionTitle && pricing.isOnPromotion && (
+                    <div className="mb-2 inline-flex flex-wrap items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-3 py-1 text-xs font-bold text-orange-800">
+                        <span>🔥 โปรโมชัน: {promotionTitle}</span>
+                        {promotionStatus === "SCHEDULED" && (
+                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] text-blue-800">สั่งล่วงหน้า</span>
+                        )}
+                    </div>
+                )}
                 <h1 className="text-2xl font-bold text-gray-900">{product.name}</h1>
                 {pricing.isOnPromotion ? (
                     <div className="flex items-center gap-2 mt-1">

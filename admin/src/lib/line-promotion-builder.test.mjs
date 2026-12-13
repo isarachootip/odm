@@ -88,4 +88,32 @@ describe("line-promotion-builder", () => {
     assert.equal(flexMsg.ok, true);
     if (flexMsg.ok) assert.equal(flexMsg.message.type, "flex");
   });
+
+  it("appends promotionId automatically when actionUrl links directly to /product/[id]", () => {
+    const productPromo = [
+      {
+        ...SAMPLE_PROMOS[0],
+        id: "promo-1415",
+        actionUrl: "/product/prod-pork",
+      },
+    ];
+
+    const imgRes = buildLineImageCarouselMessage(productPromo, BASE_URL);
+    assert.equal(imgRes.ok, true);
+    if (imgRes.ok && imgRes.message.type === "template") {
+      assert.equal(
+        imgRes.message.template.columns[0].action.uri,
+        "https://shop.example.com/product/prod-pork?promotionId=promo-1415"
+      );
+    }
+
+    const flexRes = buildLineFlexCarouselMessage(productPromo, BASE_URL);
+    assert.equal(flexRes.ok, true);
+    if (flexRes.ok && flexRes.message.type === "flex") {
+      assert.equal(
+        flexRes.message.contents.contents[0].hero.action.uri,
+        "https://shop.example.com/product/prod-pork?promotionId=promo-1415"
+      );
+    }
+  });
 });

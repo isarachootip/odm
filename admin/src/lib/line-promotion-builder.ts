@@ -24,6 +24,15 @@ export const LINE_IMAGE_CAROUSEL_MAX = 10;
 export const LINE_FLEX_CAROUSEL_MAX = 12;
 export const LINE_IMAGE_CAROUSEL_LABEL_MAX = 12;
 
+function enrichProductActionUrl(url: string | null | undefined, promotionId: string): string | null | undefined {
+  if (!url) return url;
+  const trimmed = url.trim();
+  if (!trimmed || /^https?:\/\//i.test(trimmed)) return trimmed;
+  if (!/^\/product\/[^/?#]+/i.test(trimmed) || /[?&]promotionId=/i.test(trimmed)) return trimmed;
+  const sep = trimmed.includes("?") ? "&" : "?";
+  return `${trimmed}${sep}promotionId=${encodeURIComponent(promotionId)}`;
+}
+
 function resolveHttpsUrl(
   url: string | null | undefined,
   baseUrl: string,
@@ -83,7 +92,11 @@ export function buildLineImageCarouselMessage(
     if (!imageUrl) {
       return { ok: false, error: `รูปภาพของ "${promo.title}" ต้องเป็นลิงก์ https:// ที่เข้าถึงได้จากภายนอก` };
     }
-    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl, `/promotions/${promo.id}`);
+    const uri = resolveHttpsUrl(
+      enrichProductActionUrl(promo.actionUrl, promo.id),
+      baseUrl,
+      `/promotions/${promo.id}`
+    );
     if (!uri) {
       return { ok: false, error: `ลิงก์ปลายทางของ "${promo.title}" ต้องขึ้นต้นด้วย https://` };
     }
@@ -125,7 +138,11 @@ export function buildLineFlexCarouselMessage(
     if (!imageUrl) {
       return { ok: false, error: `รูปภาพของ "${promo.title}" ต้องเป็นลิงก์ https://` };
     }
-    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl, `/promotions/${promo.id}`);
+    const uri = resolveHttpsUrl(
+      enrichProductActionUrl(promo.actionUrl, promo.id),
+      baseUrl,
+      `/promotions/${promo.id}`
+    );
     if (!uri) {
       return { ok: false, error: `ลิงก์ปลายทางของ "${promo.title}" ต้องขึ้นต้นด้วย https://` };
     }

@@ -115,8 +115,24 @@ export function createCategoryBubble(category: { name: string; image: string | n
     };
 }
 
-export function createProductBubble(product: { id: string; name: string; price: number; originalPrice?: number; image: string | null; specifications?: any }, userId?: string, branchCode?: string): FlexBubble {
+export function createProductBubble(
+    product: {
+        id: string;
+        name: string;
+        price: number;
+        originalPrice?: number;
+        image: string | null;
+        specifications?: any;
+        promotionId?: string;
+        promotionBadge?: string;
+    },
+    userId?: string,
+    branchCode?: string
+): FlexBubble {
     const safeImage = getSafeImageUrl(product.image);
+    const promoParam = product.promotionId
+        ? `&promotionId=${encodeURIComponent(product.promotionId)}`
+        : "";
 
     // Parse specifications if string (JSON) or use as object
     let specs: ProductSpecification | null = null;
@@ -146,6 +162,18 @@ export function createProductBubble(product: { id: string; name: string; price: 
             type: "box",
             layout: "vertical",
             contents: [
+                ...(product.promotionBadge
+                    ? [
+                        {
+                            type: "text" as const,
+                            text: product.promotionBadge.slice(0, 60),
+                            size: "xxs" as const,
+                            color: "#EA580C",
+                            weight: "bold" as const,
+                            wrap: true,
+                        },
+                    ]
+                    : []),
                 {
                     type: "text",
                     text: product.name,
@@ -200,7 +228,7 @@ export function createProductBubble(product: { id: string; name: string; price: 
                     action: {
                         type: "postback",
                         label: "เลือกรายละเอียด",
-                        data: `action=select_option&productId=${product.id}&optionIndex=0`,
+                        data: `action=select_option&productId=${product.id}&optionIndex=0${promoParam}`,
                         displayText: `สั่ง ${product.name}`
                     },
                     style: "primary",
@@ -221,7 +249,7 @@ export function createProductBubble(product: { id: string; name: string; price: 
                     action: {
                         type: "postback",
                         label: "ใส่ตะกร้าเลย",
-                        data: `action=quick_add&productId=${product.id}`,
+                        data: `action=quick_add&productId=${product.id}${promoParam}`,
                         displayText: `สั่ง ${product.name}`
                     },
                     style: "primary",
@@ -301,11 +329,23 @@ export function createCartBubble(items: any[]): FlexBubble {
                         color: "#555555",
                         wrap: true
                     },
+                    ...(item.promotionTitle
+                        ? [
+                            {
+                                type: "text" as const,
+                                text: `🔥 โปร: ${String(item.promotionTitle).slice(0, 40)}`,
+                                size: "xxs" as const,
+                                color: "#EA580C",
+                                weight: "bold" as const,
+                                wrap: true,
+                            },
+                        ]
+                        : []),
                     {
                         type: "text",
                         text: `${item.price * item.quantity}.-`,
                         size: "xs",
-                        color: "#111111",
+                        color: item.promotionTitle ? "#DC2626" : "#111111",
                         weight: "bold"
                     }
                 ]
@@ -536,13 +576,15 @@ export function createOptionBubble(
     option: ProductOption,
     productId: string,
     nextOptionIndex: number,
-    currentSelection: Record<string, string>
+    currentSelection: Record<string, string>,
+    promotionId?: string
 ): FlexBubble {
     const isMultiple = option.type === 'multiple';
 
     // Construct base data for postback
     // action=select_option&productId=...&optionIndex=NEXT_INDEX
-    const baseData = `action=select_option&productId=${productId}&optionIndex=${nextOptionIndex}`;
+    const promoParam = promotionId ? `&promotionId=${encodeURIComponent(promotionId)}` : "";
+    const baseData = `action=select_option&productId=${productId}&optionIndex=${nextOptionIndex}${promoParam}`;
 
     // Serialize current selections to pass through
     let selectionData = "";

@@ -15,6 +15,7 @@ export interface CampaignPricingContext {
   id: string;
   title: string;
   isActive: boolean;
+  archivedAt?: DateLike;
   startDate: DateLike;
   endDate: DateLike;
   items: readonly CampaignPricingItem[];
@@ -51,10 +52,10 @@ function toIsoStringOrNull(value: DateLike): string | null {
 }
 
 function computeCampaignStatus(
-  campaign: Pick<CampaignPricingContext, "isActive" | "startDate" | "endDate">,
+  campaign: Pick<CampaignPricingContext, "isActive" | "archivedAt" | "startDate" | "endDate">,
   now: Date
 ): PromotionStatus {
-  if (!campaign.isActive) return "INACTIVE";
+  if (campaign.archivedAt || !campaign.isActive) return "INACTIVE";
   const nowMs = now.getTime();
   const startMs = toTimestamp(campaign.startDate);
   const endMs = toTimestamp(campaign.endDate);

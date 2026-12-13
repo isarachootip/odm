@@ -19,6 +19,15 @@ import {
 } from "../../../../lib/line-member-handlers";
 import { buildBranchCategoriesCarousel } from "../../../../lib/branch-categories-reply";
 import { resolveProductPricing } from "../../../../lib/product-pricing";
+import {
+    matchesPromotionCommand,
+    resolveCampaignProductPricing,
+} from "../../../../lib/campaign-pricing";
+import { getPromotionForLine } from "../../../../lib/promotion-service";
+import {
+    handlePromotionListCommand,
+    handleViewPromotionPostback,
+} from "../../../../lib/line-promotion-handlers";
 
 // Configuration
 const FALLBACK_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || process.env.LINE_ACCESS_TOKEN || "";
@@ -306,6 +315,22 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     } catch (e) {
                         console.error("Cancel Error:", e);
                     }
+                }
+
+                // --- LOGIC 1.4: PROMOTIONS ---
+                if (matchesPromotionCommand(userMessage)) {
+                    try {
+                        await handlePromotionListCommand(branchConfig.branchId, client, replyToken);
+                    } catch (err) {
+                        console.error("Error fetching promotions:", err);
+                        if (replyToken !== "test-token-12345") {
+                            await client.replyMessage({
+                                replyToken,
+                                messages: [{ type: "text", text: "เกิดข้อผิดพลาดในการดึงข้อมูลโปรโมชันครับ 🙏" }],
+                            });
+                        }
+                    }
+                    continue;
                 }
 
                 // --- LOGIC 1.5: DAILY SPECIALS ---
@@ -640,8 +665,28 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     continue;
                 }
 
+                if (action === "view_promotion") {
+                    const promotionId = params.get("promotionId");
+                    if (!promotionId) continue;
+
+                    try {
+                        await handleViewPromotionPostback(
+                            promotionId,
+                            userId,
+                            branchConfig.branchId,
+                            branchConfig.branchCode,
+                            client,
+                            replyToken
+                        );
+                    } catch (e) {
+                        console.error("Error in view_promotion:", e);
+                    }
+                    continue;
+                }
+
                 if (action === "quick_add") {
                     const productId = params.get("productId");
+                    const promotionId = params.get("promotionId");
                     if (!productId) continue;
 
                     try {
@@ -655,25 +700,35 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const product = await prisma.product.findUnique({ where: { id: productId } });
+                        const [product, campaign] = await Promise.all([
+                            prisma.product.findUnique({ where: { id: productId } }),
+                            getPromotionForLine(promotionId),
+                        ]);
                         if (!product) continue;
+
+                        const pricing = resolveCampaignProductPricing(product, campaign);
+                        const appliedPromoId = pricing.appliedPromotion?.id || null;
 
                         let cart = await prisma.cartSession.findUnique({ where: { lineUserId: userId } });
                         let items: any[] = cart?.items ? (cart.items as any[]) : [];
 
-                        // Check if item already exists with NO options (since this is quick add)
+                        // Check if item already exists with NO options and matching promotion context
                         const existingItemIndex = items.findIndex((item: any) =>
                             item.productId === productId &&
+                            (item.promotionId || null) === appliedPromoId &&
                             (!item.selectedOptions || Object.keys(item.selectedOptions).length === 0)
                         );
 
                         if (existingItemIndex !== -1) {
                             items[existingItemIndex].quantity += 1;
+                            items[existingItemIndex].price = pricing.effectivePrice;
                         } else {
                             items.push({
                                 productId: product.id,
                                 name: product.name,
-                                price: resolveProductPricing(product).effectivePrice,
+                                price: pricing.effectivePrice,
+                                promotionId: appliedPromoId || undefined,
+                                promotionTitle: pricing.appliedPromotion?.title || undefined,
                                 quantity: 1,
                                 image: product.images && product.images.length > 0 ? product.images[0] : null,
                                 selectedOptions: {}
@@ -702,6 +757,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                 if (action === "select_option") {
                     const productId = params.get("productId");
                     const optionIndexStr = params.get("optionIndex");
+                    const promotionId = params.get("promotionId") || undefined;
                     if (!productId || !optionIndexStr) continue;
 
                     try {
@@ -754,13 +810,16 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                                         nextOption,
                                         product.id,
                                         currentIndex + 1,
-                                        currentSelection
+                                        currentSelection,
+                                        promotionId
                                     ) as any
                                 }]
                             });
                         } else {
                             // 2. All options selected -> Add to Cart
-                            let finalPrice = resolveProductPricing(product).effectivePrice;
+                            const campaign = await getPromotionForLine(promotionId);
+                            const pricing = resolveCampaignProductPricing(product, campaign);
+                            let finalPrice = pricing.effectivePrice;
                             const selectedOptionsDisplay: any = {};
                             const addonsList: string[] = []; // Legacy support for schema, but we should use 'items' options JSON really
 
@@ -786,6 +845,8 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                                 productId: product.id,
                                 name: product.name,
                                 price: finalPrice,
+                                promotionId: pricing.appliedPromotion?.id || undefined,
+                                promotionTitle: pricing.appliedPromotion?.title || undefined,
                                 quantity: 1,
                                 image: product.images && product.images.length > 0 ? product.images[0] : null,
                                 selectedOptions: selectedOptionsDisplay // Save friendly { "Spiciness": "Mild" }

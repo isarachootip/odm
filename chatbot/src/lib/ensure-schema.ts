@@ -74,6 +74,47 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "PointTransaction_orderId_type_key" ON "PointTransaction"("orderId", "type")`,
   `CREATE INDEX IF NOT EXISTS "PointTransaction_customerProfileId_createdAt_idx" ON "PointTransaction"("customerProfileId", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "PointTransaction_lineUserId_createdAt_idx" ON "PointTransaction"("lineUserId", "createdAt")`,
+  `CREATE TABLE IF NOT EXISTS "Promotion" (
+    "id" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "subtitle" TEXT,
+    "badgeText" TEXT,
+    "description" TEXT,
+    "imageUrl" TEXT NOT NULL,
+    "actionLabel" TEXT NOT NULL DEFAULT 'คลิก',
+    "actionUrl" TEXT,
+    "startDate" TIMESTAMP(3),
+    "endDate" TIMESTAMP(3),
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "branchId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Promotion_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "Promotion_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE SET NULL ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Promotion_isActive_sortOrder_idx" ON "Promotion"("isActive", "sortOrder")`,
+  `CREATE INDEX IF NOT EXISTS "Promotion_branchId_idx" ON "Promotion"("branchId")`,
+  `ALTER TABLE "Promotion"
+    ADD COLUMN IF NOT EXISTS "bannerTitle" TEXT,
+    ADD COLUMN IF NOT EXISTS "footerText" TEXT,
+    ADD COLUMN IF NOT EXISTS "lineOrderUrl" TEXT,
+    ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3)`,
+  `CREATE INDEX IF NOT EXISTS "Promotion_archivedAt_idx" ON "Promotion"("archivedAt")`,
+  `CREATE TABLE IF NOT EXISTS "PromotionItem" (
+    "id" TEXT NOT NULL,
+    "promotionId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "promoPrice" DECIMAL(65,30) NOT NULL,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PromotionItem_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "PromotionItem_promotionId_fkey" FOREIGN KEY ("promotionId") REFERENCES "Promotion"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "PromotionItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PromotionItem_promotionId_productId_key" ON "PromotionItem"("promotionId", "productId")`,
+  `CREATE INDEX IF NOT EXISTS "PromotionItem_promotionId_sortOrder_idx" ON "PromotionItem"("promotionId", "sortOrder")`,
+  `CREATE INDEX IF NOT EXISTS "PromotionItem_productId_idx" ON "PromotionItem"("productId")`,
 ];
 
 let schemaSyncPromise: Promise<void> | null = null;
@@ -98,3 +139,4 @@ export async function ensureFulfillmentSchema(): Promise<void> {
 }
 
 export const ensureCatalogBranchSchema = ensureFulfillmentSchema;
+export const ensurePromotionSchema = ensureFulfillmentSchema;
