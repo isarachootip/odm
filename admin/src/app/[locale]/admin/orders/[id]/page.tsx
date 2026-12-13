@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { OrderStatusSelector } from "@/components/admin/OrderStatusSelector";
+import { resolveSlipImageUrl } from "@/lib/slip-verification-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -118,7 +119,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
                             <h2 className="text-lg font-semibold mb-4">Payment Slip</h2>
                             <div className="relative w-full aspect-[3/4] rounded-lg overflow-hidden border bg-muted">
                                 <Image
-                                    src={`/uploads/${order.paymentSlipUrl}`}
+                                    src={resolveSlipImageUrl(order.paymentSlipUrl)}
                                     alt="Payment Slip"
                                     fill
                                     className="object-contain"
