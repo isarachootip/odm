@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { validatePromotionInput } from "@/lib/promotion-rules";
 import { createPromotion, listAllPromotions } from "@/lib/promotion-service";
@@ -31,6 +32,9 @@ export async function POST(req: Request): Promise<NextResponse> {
     }
 
     const created = await createPromotion(validated.data);
+    revalidatePath("/");
+    revalidatePath("/products");
+    revalidatePath("/promotions");
     return NextResponse.json(created, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to create promotion";

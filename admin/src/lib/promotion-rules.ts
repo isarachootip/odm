@@ -1,42 +1,17 @@
-export type PromotionStatus = "ACTIVE" | "SCHEDULED" | "EXPIRED" | "INACTIVE";
+import type {
+  PromotionItemInput,
+  PromotionStatus,
+  PromotionValidationResult,
+} from "./promotion-types";
 
-export interface PromotionDTO {
-  id: string;
-  title: string;
-  subtitle: string | null;
-  badgeText: string | null;
-  description: string | null;
-  imageUrl: string;
-  actionLabel: string;
-  actionUrl: string | null;
-  startDate: string | null;
-  endDate: string | null;
-  isActive: boolean;
-  sortOrder: number;
-  branchId: string | null;
-  branchName?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ValidatedPromotionInput {
-  title: string;
-  subtitle: string | null;
-  badgeText: string | null;
-  description: string | null;
-  imageUrl: string;
-  actionLabel: string;
-  actionUrl: string | null;
-  startDate: Date | null;
-  endDate: Date | null;
-  isActive: boolean;
-  sortOrder: number;
-  branchId: string | null;
-}
-
-export type PromotionValidationResult =
-  | { ok: true; data: ValidatedPromotionInput }
-  | { ok: false; error: string };
+export type {
+  PromotionDTO,
+  PromotionItemDTO,
+  PromotionItemInput,
+  PromotionStatus,
+  PromotionValidationResult,
+  ValidatedPromotionInput,
+} from "./promotion-types";
 
 interface ScheduleLike {
   isActive: boolean;
@@ -47,8 +22,7 @@ interface ScheduleLike {
 function asOptionalTrimmed(value: unknown, maxLength = 500): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.slice(0, maxLength);
+  return trimmed ? trimmed.slice(0, maxLength) : null;
 }
 
 function parseOptionalDate(value: unknown): { ok: true; date: Date | null } | { ok: false } {
@@ -65,6 +39,47 @@ function parseOptionalDate(value: unknown): { ok: true; date: Date | null } | { 
   return { ok: false };
 }
 
+function parsePromotionItems(
+  rawItems: unknown
+): { ok: true; items: PromotionItemInput[] } | { ok: false; error: string } {
+  if (rawItems === undefined || rawItems === null) {
+    return { ok: true, items: [] };
+  }
+  if (!Array.isArray(rawItems)) {
+    return { ok: false, error: "รูปแบบรายการสินค้าในแคมเปญไม่ถูกต้อง" };
+  }
+
+  const seen = new Set<string>();
+  const items: PromotionItemInput[] = [];
+
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const entry = rawItems[idx];
+    if (!entry || typeof entry !== "object") {
+      return { ok: false, error: "ข้อมูลสินค้าในแคมเปญไม่ถูกต้อง" };
+    }
+    const row = entry as Record<string, unknown>;
+    const productId = asOptionalTrimmed(row.productId, 100);
+    if (!productId) {
+      return { ok: false, error: "กรุณาระบุรหัสสินค้า (SKU) ให้ครบถ้วน" };
+    }
+    if (seen.has(productId)) continue;
+
+    const price = Number(row.promoPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      return { ok: false, error: "ราคาพิเศษของสินค้าต้องเป็นตัวเลขที่ไม่ติดลบ" };
+    }
+    const rawOrder = typeof row.sortOrder === "number" ? row.sortOrder : idx;
+    seen.add(productId);
+    items.push({
+      productId,
+      promoPrice: price,
+      sortOrder: Number.isFinite(rawOrder) ? Math.trunc(rawOrder) : idx,
+    });
+  }
+
+  return { ok: true, items };
+}
+
 export function validatePromotionInput(raw: unknown): PromotionValidationResult {
   if (!raw || typeof raw !== "object") {
     return { ok: false, error: "ข้อมูลโปรโมชันไม่ถูกต้อง" };
@@ -72,24 +87,22 @@ export function validatePromotionInput(raw: unknown): PromotionValidationResult 
 
   const input = raw as Record<string, unknown>;
   const title = asOptionalTrimmed(input.title, 160);
-  if (!title) {
-    return { ok: false, error: "กรุณาระบุชื่อโปรโมชัน" };
-  }
+  if (!title) return { ok: false, error: "กรุณาระบุชื่อโปรโมชัน" };
 
   const imageUrl = asOptionalTrimmed(input.imageUrl, 1000);
-  if (!imageUrl) {
-    return { ok: false, error: "กรุณาอัปโหลดหรือระบุรูปภาพโปรโมชัน" };
-  }
+  if (!imageUrl) return { ok: false, error: "กรุณาอัปโหลดหรือระบุรูปภาพโปรโมชัน" };
 
   const startParsed = parseOptionalDate(input.startDate);
   const endParsed = parseOptionalDate(input.endDate);
   if (!startParsed.ok || !endParsed.ok) {
     return { ok: false, error: "รูปแบบวันที่เริ่มต้นหรือสิ้นสุดไม่ถูกต้อง" };
   }
-
   if (startParsed.date && endParsed.date && endParsed.date.getTime() < startParsed.date.getTime()) {
     return { ok: false, error: "วันสิ้นสุดต้องไม่น้อยกว่าวันเริ่มต้น" };
   }
+
+  const parsedItems = parsePromotionItems(input.items);
+  if (!parsedItems.ok) return { ok: false, error: parsedItems.error };
 
   const rawSort =
     typeof input.sortOrder === "number"
@@ -97,10 +110,6 @@ export function validatePromotionInput(raw: unknown): PromotionValidationResult 
       : typeof input.sortOrder === "string" && input.sortOrder.trim() !== ""
         ? Number.parseInt(input.sortOrder, 10)
         : 0;
-  const sortOrder = Number.isFinite(rawSort) ? Math.trunc(rawSort) : 0;
-
-  const isActive = typeof input.isActive === "boolean" ? input.isActive : true;
-  const actionLabel = asOptionalTrimmed(input.actionLabel, 40) ?? "คลิก";
 
   return {
     ok: true,
@@ -108,15 +117,19 @@ export function validatePromotionInput(raw: unknown): PromotionValidationResult 
       title,
       subtitle: asOptionalTrimmed(input.subtitle, 200),
       badgeText: asOptionalTrimmed(input.badgeText, 40),
+      bannerTitle: asOptionalTrimmed(input.bannerTitle, 160),
       description: asOptionalTrimmed(input.description, 1000),
+      footerText: asOptionalTrimmed(input.footerText, 200),
+      lineOrderUrl: asOptionalTrimmed(input.lineOrderUrl, 1000),
       imageUrl,
-      actionLabel,
+      actionLabel: asOptionalTrimmed(input.actionLabel, 40) ?? "คลิก",
       actionUrl: asOptionalTrimmed(input.actionUrl, 1000),
       startDate: startParsed.date,
       endDate: endParsed.date,
-      isActive,
-      sortOrder,
+      isActive: typeof input.isActive === "boolean" ? input.isActive : true,
+      sortOrder: Number.isFinite(rawSort) ? Math.trunc(rawSort) : 0,
       branchId: asOptionalTrimmed(input.branchId, 100),
+      items: parsedItems.items,
     },
   };
 }
@@ -127,10 +140,7 @@ function toTimestamp(value: Date | string | null): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-export function getPromotionStatus(
-  promo: ScheduleLike,
-  now: Date = new Date()
-): PromotionStatus {
+export function getPromotionStatus(promo: ScheduleLike, now: Date = new Date()): PromotionStatus {
   if (!promo.isActive) return "INACTIVE";
   const nowMs = now.getTime();
   const startMs = toTimestamp(promo.startDate);
@@ -150,15 +160,24 @@ export function filterActivePromotions<T extends ScheduleLike & { sortOrder: num
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+export function filterPublicPromotions<T extends ScheduleLike & { sortOrder: number }>(
+  promotions: readonly T[],
+  now: Date = new Date()
+): T[] {
+  const rank = (item: T): number => (getPromotionStatus(item, now) === "ACTIVE" ? 0 : 1);
+  return promotions
+    .filter((item) => {
+      const st = getPromotionStatus(item, now);
+      return st === "ACTIVE" || st === "SCHEDULED";
+    })
+    .sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+}
+
 export function resolvePublicUrl(url: string | null | undefined, baseUrl: string): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
-
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const normalizedBase = baseUrl.trim().replace(/\/+$/, "");
   if (!normalizedBase) return null;
   const normalizedPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;

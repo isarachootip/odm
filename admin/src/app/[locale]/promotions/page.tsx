@@ -4,7 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/product/ProductCard";
 import { PromotionCardGrid } from "@/components/promotion/PromotionCardGrid";
-import { listActivePromotions, listDiscountedProducts } from "@/lib/promotion-service";
+import { listDiscountedProducts, listPublicPromotions } from "@/lib/promotion-service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export default async function PromotionsPage() {
   const [locale, t, promotions, discountedProducts] = await Promise.all([
     getLocale(),
     getTranslations("Promotions"),
-    listActivePromotions(),
+    listPublicPromotions(),
     listDiscountedProducts(),
   ]);
 

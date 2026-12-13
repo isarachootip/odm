@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Edit, ExternalLink, Plus, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Copy, Edit, ExternalLink, Plus, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getPromotionStatus, type PromotionDTO, type PromotionStatus } from "@/lib/promotion-rules";
 import { LinePromotionSendDialog, type BranchOption } from "./LinePromotionSendDialog";
@@ -15,7 +16,7 @@ interface PromotionListClientProps {
 
 const STATUS_BADGE: Record<PromotionStatus, { label: string; className: string }> = {
   ACTIVE: { label: "กำลังแสดง", className: "bg-emerald-100 text-emerald-800" },
-  SCHEDULED: { label: "รอเริ่ม", className: "bg-blue-100 text-blue-800" },
+  SCHEDULED: { label: "รอเริ่ม (แสดงบนเว็บแล้ว)", className: "bg-blue-100 text-blue-800" },
   EXPIRED: { label: "หมดเขต", className: "bg-amber-100 text-amber-800" },
   INACTIVE: { label: "ปิดใช้งาน", className: "bg-slate-100 text-slate-600" },
 };
@@ -39,10 +40,16 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
   };
 
   const toggleSelectAll = (): void => {
-    if (selectedIds.length === promotions.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(promotions.map((p) => p.id));
+    setSelectedIds(selectedIds.length === promotions.length ? [] : promotions.map((p) => p.id));
+  };
+
+  const copyCampaignLink = async (id: string): Promise<void> => {
+    const fullUrl = `${window.location.origin}/promotions/${id}`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      toast.success(`คัดลอกลิงก์แคมเปญแล้ว: ${fullUrl}`);
+    } catch {
+      toast.info(fullUrl);
     }
   };
 
@@ -52,15 +59,15 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">จัดการโปรโมชัน (Promotions)</h1>
+          <h1 className="text-2xl font-bold text-slate-900">จัดการแคมเปญโปรโมชัน (Campaigns)</h1>
           <p className="text-sm text-slate-500">
-            สร้างการ์ดโปรโมชันแสดงบนหน้าเว็บ และเลือกการ์ดเพื่อส่งเป็น LINE Image/Flex Carousel
+            สร้างหน้าแคมเปญ + ผูก SKU ราคาพิเศษ + คัดลอกลิงก์ไปแปะ LINE หรือส่งเป็น LINE Carousel
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/promotions" target="_blank">
             <Button variant="outline" size="sm">
-              <ExternalLink className="w-4 h-4 mr-1.5" /> ดูหน้าโปรโมชันลูกค้า
+              <ExternalLink className="w-4 h-4 mr-1.5" /> ดูหน้ารวมโปรโมชัน
             </Button>
           </Link>
           <Button
@@ -74,7 +81,7 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
           </Button>
           <Link href="/admin/promotions/new">
             <Button className="bg-orange-600 hover:bg-orange-700 text-white">
-              <Plus className="w-4 h-4 mr-1.5" /> เพิ่มโปรโมชัน
+              <Plus className="w-4 h-4 mr-1.5" /> สร้างแคมเปญใหม่
             </Button>
           </Link>
         </div>
@@ -92,11 +99,11 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
                   aria-label="เลือกทั้งหมด"
                 />
               </th>
-              <th className="px-4 py-3">รูปการ์ด</th>
-              <th className="px-4 py-3">แคมเปญ / ปุ่ม</th>
+              <th className="px-4 py-3">รูป</th>
+              <th className="px-4 py-3">แคมเปญ &amp; เมนู (SKU)</th>
+              <th className="px-4 py-3">ลิงก์แคมเปญ</th>
               <th className="px-4 py-3">ช่วงเวลา</th>
               <th className="px-4 py-3">สถานะ</th>
-              <th className="px-4 py-3">ลำดับ</th>
               <th className="px-4 py-3 text-right">จัดการ</th>
             </tr>
           </thead>
@@ -104,7 +111,7 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
             {promotions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
-                  ยังไม่มีโปรโมชัน กด &quot;เพิ่มโปรโมชัน&quot; เพื่อสร้างการ์ดแรกได้เลย
+                  ยังไม่มีแคมเปญ กด &quot;สร้างแคมเปญใหม่&quot; เพื่อสร้างและผูก SKU ได้เลย
                 </td>
               </tr>
             ) : (
@@ -115,42 +122,61 @@ export function PromotionListClient({ promotions, branches }: PromotionListClien
                 return (
                   <tr key={promo.id} className={`border-b hover:bg-slate-50 ${checked ? "bg-emerald-50/40" : ""}`}>
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelect(promo.id)}
-                        aria-label={`เลือก ${promo.title}`}
-                      />
+                      <input type="checkbox" checked={checked} onChange={() => toggleSelect(promo.id)} aria-label={`เลือก ${promo.title}`} />
                     </td>
                     <td className="px-4 py-3">
-                      <div className="relative w-16 h-16 rounded-lg overflow-hidden border bg-slate-100">
+                      <div className="relative w-14 h-14 rounded-lg overflow-hidden border bg-slate-100">
                         <Image src={promo.imageUrl} alt={promo.title} fill className="object-cover" />
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 space-y-1">
                       <div className="font-semibold text-slate-900">{promo.title}</div>
                       {promo.badgeText && (
-                        <span className="inline-block text-[11px] font-bold text-orange-600 mr-2">
-                          [{promo.badgeText}]
+                        <span className="inline-block text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                          {promo.badgeText}
                         </span>
                       )}
-                      <span className="text-xs text-slate-500">
-                        ปุ่ม: {promo.actionLabel} → {promo.actionUrl || "/promotions"}
-                      </span>
+                      {promo.items.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {promo.items.map((item, i) => (
+                            <span key={item.id} className="text-[11px] bg-orange-50 text-orange-800 border border-orange-200 px-2 py-0.5 rounded-md font-medium">
+                              {i + 1}. {item.productName} ฿{item.promoPrice}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyCampaignLink(promo.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> คัดลอกลิงก์
+                        </button>
+                        <Link
+                          href={`/promotions/${promo.id}`}
+                          target="_blank"
+                          className="p-1.5 rounded-md text-orange-600 hover:bg-orange-50"
+                          title="เปิดดูหน้าแคมเปญ"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </Link>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
                       {formatDate(promo.startDate)} – {formatDate(promo.endDate)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge.className}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${badge.className}`}>
                         {badge.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{promo.sortOrder}</td>
                     <td className="px-4 py-3 text-right">
                       <Link href={`/admin/promotions/${promo.id}`}>
                         <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-800">
-                          <Edit className="w-4 h-4" />
+                          <Edit className="w-4 h-4 mr-1" /> แก้ไข / SKU
                         </Button>
                       </Link>
                     </td>

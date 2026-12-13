@@ -24,7 +24,11 @@ export const LINE_IMAGE_CAROUSEL_MAX = 10;
 export const LINE_FLEX_CAROUSEL_MAX = 12;
 export const LINE_IMAGE_CAROUSEL_LABEL_MAX = 12;
 
-function resolveHttpsUrl(url: string | null | undefined, baseUrl: string): string | null {
+function resolveHttpsUrl(
+  url: string | null | undefined,
+  baseUrl: string,
+  fallbackPath = "/promotions"
+): string | null {
   const cleanBase = baseUrl.trim().replace(/\/+$/, "");
   const trimmed = (url ?? "").trim();
   const full = trimmed
@@ -34,7 +38,7 @@ function resolveHttpsUrl(url: string | null | undefined, baseUrl: string): strin
         ? `${cleanBase}${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`
         : ""
     : cleanBase
-      ? `${cleanBase}/promotions`
+      ? `${cleanBase}${fallbackPath}`
       : "";
 
   if (!full || !full.startsWith("https://")) return null;
@@ -79,7 +83,7 @@ export function buildLineImageCarouselMessage(
     if (!imageUrl) {
       return { ok: false, error: `รูปภาพของ "${promo.title}" ต้องเป็นลิงก์ https:// ที่เข้าถึงได้จากภายนอก` };
     }
-    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl);
+    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl, `/promotions/${promo.id}`);
     if (!uri) {
       return { ok: false, error: `ลิงก์ปลายทางของ "${promo.title}" ต้องขึ้นต้นด้วย https://` };
     }
@@ -121,7 +125,7 @@ export function buildLineFlexCarouselMessage(
     if (!imageUrl) {
       return { ok: false, error: `รูปภาพของ "${promo.title}" ต้องเป็นลิงก์ https://` };
     }
-    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl);
+    const uri = resolveHttpsUrl(promo.actionUrl, baseUrl, `/promotions/${promo.id}`);
     if (!uri) {
       return { ok: false, error: `ลิงก์ปลายทางของ "${promo.title}" ต้องขึ้นต้นด้วย https://` };
     }

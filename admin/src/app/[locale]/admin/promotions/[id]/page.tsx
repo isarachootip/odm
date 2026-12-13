@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { getPromotionById } from "@/lib/promotion-service";
 import { PromotionForm } from "@/components/admin/PromotionForm";
-import { PromotionProductLinker } from "@/components/admin/PromotionProductLinker";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +26,7 @@ export default async function EditPromotionPage({ params }: EditPromotionPagePro
     prisma.product.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        promotionPrice: true,
-        promotionStart: true,
-        promotionEnd: true,
-      },
+      select: { id: true, name: true, price: true, images: true },
     }),
   ]);
 
@@ -51,22 +43,13 @@ export default async function EditPromotionPage({ params }: EditPromotionPagePro
     id: p.id,
     name: p.name,
     price: Number(p.price),
-    promotionPrice: p.promotionPrice !== null ? Number(p.promotionPrice) : null,
-    promotionStart: p.promotionStart ? p.promotionStart.toISOString() : null,
-    promotionEnd: p.promotionEnd ? p.promotionEnd.toISOString() : null,
+    image: p.images[0] || "/placeholder.jpg",
   }));
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">แก้ไขโปรโมชัน</h1>
-      <PromotionForm initialData={promotion} branches={branches} />
-      <div className="max-w-2xl">
-        <PromotionProductLinker
-          products={products}
-          defaultStartDate={promotion.startDate}
-          defaultEndDate={promotion.endDate}
-        />
-      </div>
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold text-slate-900">แก้ไขแคมเปญ &amp; จัดการ SKU</h1>
+      <PromotionForm initialData={promotion} branches={branches} products={products} />
     </div>
   );
 }

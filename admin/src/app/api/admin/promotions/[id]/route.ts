@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { validatePromotionInput } from "@/lib/promotion-rules";
 import {
@@ -43,6 +44,10 @@ export async function PUT(req: Request, context: RouteContext): Promise<NextResp
     }
 
     const updated = await updatePromotion(id, validated.data);
+    revalidatePath("/");
+    revalidatePath("/products");
+    revalidatePath("/promotions");
+    revalidatePath(`/promotions/${id}`);
     return NextResponse.json(updated);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to update promotion";
@@ -58,6 +63,8 @@ export async function DELETE(_req: Request, context: RouteContext): Promise<Next
     }
     const { id } = await context.params;
     await deletePromotion(id);
+    revalidatePath("/promotions");
+    revalidatePath(`/promotions/${id}`);
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to delete promotion";

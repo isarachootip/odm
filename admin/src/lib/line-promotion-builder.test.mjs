@@ -49,7 +49,7 @@ describe("line-promotion-builder", () => {
         assert.equal(col0.action.uri, "https://shop.example.com/products");
         assert.ok(col0.action.label.length <= 12);
         const col1 = res.message.template.columns[1];
-        assert.equal(col1.action.uri, "https://shop.example.com/promotions");
+        assert.equal(col1.action.uri, "https://shop.example.com/promotions/p2");
       }
     }
   });

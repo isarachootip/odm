@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   filterActivePromotions,
+  filterPublicPromotions,
   getPromotionStatus,
   resolvePublicUrl,
   validatePromotionInput,
@@ -102,5 +103,52 @@ describe("promotion-rules", () => {
       "https://cdn.example.com/p.png"
     );
     assert.equal(resolvePublicUrl("", "https://shop.example.com"), null);
+  });
+
+  it("validates campaign landing fields and deduplicates linked SKU items", () => {
+    const res = validatePromotionInput({
+      title: "โปรพิเศษเฉพาะ 2 เมนูนี้เท่านั้น!",
+      imageUrl: "/api/uploads/promotions/poster.jpg",
+      bannerTitle: "สั่งอาหารล่วงหน้าผ่าน LINE",
+      footerText: "สั่งล่วงหน้า สะดวก รวดเร็ว พร้อมรับทันที!",
+      lineOrderUrl: "https://lin.ee/zHNI1PO",
+      items: [
+        { productId: "sku-1", promoPrice: "30", sortOrder: 0 },
+        { productId: "sku-2", promoPrice: 30, sortOrder: 1 },
+        { productId: "sku-1", promoPrice: 25, sortOrder: 2 },
+      ],
+    });
+
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.data.bannerTitle, "สั่งอาหารล่วงหน้าผ่าน LINE");
+      assert.equal(res.data.footerText, "สั่งล่วงหน้า สะดวก รวดเร็ว พร้อมรับทันที!");
+      assert.equal(res.data.items.length, 2);
+      assert.equal(res.data.items[0].productId, "sku-1");
+      assert.equal(res.data.items[0].promoPrice, 30);
+      assert.equal(res.data.items[1].productId, "sku-2");
+    }
+
+    const badSku = validatePromotionInput({
+      title: "โปรเด็ด",
+      imageUrl: "/a.jpg",
+      items: [{ productId: "sku-1", promoPrice: -5 }],
+    });
+    assert.equal(badSku.ok, false);
+  });
+
+  it("includes both ACTIVE and SCHEDULED campaigns in filterPublicPromotions (ACTIVE first)", () => {
+    const now = new Date("2026-12-13T12:00:00.000Z");
+    const list = [
+      { id: "sched", isActive: true, startDate: new Date("2026-12-14T00:00:00.000Z"), endDate: null, sortOrder: 0 },
+      { id: "active", isActive: true, startDate: new Date("2026-12-10T00:00:00.000Z"), endDate: null, sortOrder: 1 },
+      { id: "expired", isActive: true, startDate: null, endDate: new Date("2026-12-12T00:00:00.000Z"), sortOrder: 0 },
+      { id: "off", isActive: false, startDate: null, endDate: null, sortOrder: 0 },
+    ];
+    const visible = filterPublicPromotions(list, now);
+    assert.deepEqual(
+      visible.map((p) => p.id),
+      ["active", "sched"]
+    );
   });
 });
