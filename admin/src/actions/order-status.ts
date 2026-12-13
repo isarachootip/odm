@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { OrderStatus } from "@prisma/client";
+import { awardOrderPointsIfEligible } from "@/lib/loyalty-service";
 
 export async function updateOrderStatus(orderId: string, newStatus: OrderStatus) {
     try {
@@ -17,6 +18,7 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
             where: { id: orderId },
             select: {
                 queueNumber: true,
+                orderNumber: true,
                 lineUserId: true,
                 status: true,
                 deliveryType: true,
@@ -39,6 +41,19 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
             where: { id: orderId },
             data: { status: newStatus }
         });
+
+        // Award loyalty points idempotently when manually confirmed as PAID or COMPLETED
+        if ((newStatus === "PAID" || newStatus === "COMPLETED") && order.lineUserId) {
+            try {
+                await awardOrderPointsIfEligible({
+                    orderId,
+                    lineUserId: order.lineUserId,
+                    orderNumber: order.orderNumber,
+                });
+            } catch (loyaltyErr) {
+                console.error("Failed to award loyalty points on status update:", loyaltyErr);
+            }
+        }
 
         // Send LINE push notification if order is ready (SHIPPED or COMPLETED)
         if (["SHIPPED", "COMPLETED"].includes(newStatus) && order.lineUserId) {

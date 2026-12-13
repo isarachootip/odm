@@ -395,20 +395,41 @@ model CategoryBranch {
 }
 
 model CustomerProfile {
-  id             String   @id @default(cuid())
-  lineUserId     String   @unique
-  isConsent      Boolean  @default(false)
-  nickname       String?
-  phone          String?
-  department     String?
-  address        String?
-  landmark       String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  Orders         Order[]
+  id                String             @id @default(cuid())
+  lineUserId        String             @unique
+  isConsent         Boolean            @default(false)
+  nickname          String?
+  lineDisplayName   String?
+  linePictureUrl    String?
+  phone             String?
+  department        String?
+  address           String?
+  landmark          String?
+  points            Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  Orders            Order[]
+  PointTransactions PointTransaction[]
 
   @@index([lineUserId])
   @@index([phone])
+}
+
+model PointTransaction {
+  id                String          @id @default(cuid())
+  customerProfileId String
+  lineUserId        String
+  orderId           String?
+  type              String
+  delta             Int
+  balanceAfter      Int
+  note              String?
+  createdAt         DateTime        @default(now())
+  customerProfile   CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, type])
+  @@index([customerProfileId, createdAt])
+  @@index([lineUserId, createdAt])
 }
 
 model DiningTable {

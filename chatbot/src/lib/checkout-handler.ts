@@ -11,6 +11,7 @@ import { generatePromptPayQR } from "./promptpay";
 import { uploadToMinIO } from "./minio";
 import { getShopConfigForBranch } from "./shop-config";
 import { buildDeliveryOptionsHint, buildDeliveryQuickReplyItems } from "./delivery-options";
+import { awardOrderPoints } from "./loyalty-service";
 
 type TempData = {
     name?: string;
@@ -228,7 +229,7 @@ export async function startCheckout(
         where: { lineUserId: userId }
     });
 
-    if (profile) {
+    if (profile && profile.phone) {
         if (!profile.isConsent) {
             // Dummy Customer
             const tempData: TempData = {
@@ -1234,6 +1235,21 @@ export async function handlePaymentSlip(
             }
         });
 
+        // 7.5 Award Loyalty Points (+10 points per paid order, idempotent)
+        let pointsMessage: string | null = null;
+        try {
+            const award = await awardOrderPoints({
+                orderId: order.id,
+                lineUserId: userId,
+                orderNumber: (order as any).orderNumber,
+            });
+            if (award.awarded) {
+                pointsMessage = `🎁 คุณได้รับ +${award.delta} แต้มสะสม! (คงเหลือ ${award.balance} แต้ม — พิมพ์ "สะสมแต้ม" เพื่อดูบัตรสมาชิก)`;
+            }
+        } catch (loyaltyErr) {
+            console.error("Failed to award loyalty points:", loyaltyErr);
+        }
+
         // 8. Clear Session State
         await prisma.cartSession.update({
             where: { id: session.id },
@@ -1271,13 +1287,18 @@ export async function handlePaymentSlip(
             estWaitTime
         );
 
+        const replyMessages: any[] = [{
+            type: "flex",
+            altText: `คิวที่ ${queueNumber} - ยืนยันคำสั่งซื้อ`,
+            contents: queueBubble as any
+        }];
+        if (pointsMessage) {
+            replyMessages.push({ type: "text", text: pointsMessage });
+        }
+
         await client.replyMessage({
             replyToken,
-            messages: [{
-                type: "flex",
-                altText: `คิวที่ ${queueNumber} - ยืนยันคำสั่งซื้อ`,
-                contents: queueBubble as any
-            }]
+            messages: replyMessages
         });
 
         return true;

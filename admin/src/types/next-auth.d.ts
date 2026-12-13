@@ -4,6 +4,7 @@ import NextAuth, { DefaultSession } from "next-auth";
 export type ExtendedUser = DefaultSession["user"] & {
     role: Role;
     branchId: string | null;
+    lineUserId?: string | null;
 };
 
 declare module "next-auth" {
@@ -16,5 +17,6 @@ declare module "next-auth/jwt" {
     interface JWT {
         role?: Role;
         branchId?: string | null;
+        lineUserId?: string | null;
     }
 }

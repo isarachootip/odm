@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import LineProvider from "next-auth/providers/line";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
 import { authConfig } from "./auth.config";
 
 export const { auth, handlers, signIn, signOut } = NextAuth({
@@ -43,55 +44,71 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
                 return true;
             }
 
-            // For LINE Provider
+            // For LINE Provider: allow both existing staff (matched by email) and LINE customers (matched by providerAccountId)
             if (account?.provider === "line") {
-                // If LINE returns an email, check if it matches an existing User record
-                // (LINE only returns email if the channel requests and user approves "email" scope)
-                if (user.email) {
-                    const existingUser = await prisma.user.findUnique({
-                        where: { email: user.email }
-                    });
-
-                    if (existingUser) {
-                        return true; // Link account and login
-                    } else {
-                        // User not in our system, do not allow login
-                        return "/login?error=AccessDenied";
-                    }
-                } else {
-                    // LINE didn't provide email (permissions issue), cannot verify them.
-                    return "/login?error=EmailRequired";
+                const lineUserId = account.providerAccountId;
+                if (!lineUserId) {
+                    return "/login?error=LineIdMissing";
                 }
+
+                try {
+                    await ensureFulfillmentSchema();
+                    const displayName = user.name?.trim() || null;
+                    const pictureUrl = user.image?.trim() || null;
+
+                    await prisma.customerProfile.upsert({
+                        where: { lineUserId },
+                        update: {
+                            ...(displayName ? { lineDisplayName: displayName } : {}),
+                            ...(pictureUrl ? { linePictureUrl: pictureUrl } : {}),
+                        },
+                        create: {
+                            lineUserId,
+                            lineDisplayName: displayName,
+                            linePictureUrl: pictureUrl,
+                            nickname: displayName,
+                            isConsent: false,
+                            points: 0,
+                        },
+                    });
+                } catch (err) {
+                    console.error("[auth.signIn] Failed to sync CustomerProfile:", err);
+                }
+
+                return true;
             }
 
             return false;
         },
-        async jwt({ token, user, trigger, session, account }) {
+        async jwt({ token, user, account }) {
+            if (account?.provider === "line" && account.providerAccountId) {
+                token.lineUserId = account.providerAccountId;
+            }
+
             if (user) {
-                // If logged in via credentials
-                if ((user as any).role) {
-                    token.role = (user as any).role;
+                const typedUser = user as { role?: string; branchId?: string | null; email?: string | null };
+                if (typedUser.role) {
+                    token.role = typedUser.role as typeof token.role;
                 }
-                if ((user as any).branchId !== undefined) {
-                    token.branchId = (user as any).branchId || null;
+                if (typedUser.branchId !== undefined) {
+                    token.branchId = typedUser.branchId || null;
                 }
 
-                // If logged in via LINE, fetch from DB to make sure we have the latest
-                if (account?.provider === "line" && user.email) {
-                    const dbUser = await prisma.user.findUnique({ where: { email: user.email } });
-                    if (dbUser) {
-                        token.role = dbUser.role;
-                        token.branchId = dbUser.branchId;
-                    }
+                if (account?.provider === "line") {
+                    const dbUser = typedUser.email
+                        ? await prisma.user.findUnique({ where: { email: typedUser.email } })
+                        : null;
+                    token.role = dbUser?.role ?? "CUSTOMER";
+                    token.branchId = dbUser?.branchId ?? null;
                 }
             }
             return token;
         },
         async session({ session, token }) {
             if (token && session.user) {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                session.user.role = token.role as any; // Cast/Validate as needed
-                session.user.branchId = token.branchId as string | null;
+                session.user.role = (token.role ?? "CUSTOMER") as typeof session.user.role;
+                session.user.branchId = typeof token.branchId === "string" ? token.branchId : null;
+                session.user.lineUserId = typeof token.lineUserId === "string" ? token.lineUserId : null;
             }
             return session;
         },

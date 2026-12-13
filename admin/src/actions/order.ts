@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getEffectiveShopConfig } from "@/lib/shop-config-service";
+import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
 import { revalidatePath } from "next/cache";
 
 interface CartItemInput {
@@ -276,6 +277,7 @@ export async function getPublicOrders(query: string) {
     }
 
     try {
+        await ensureFulfillmentSchema();
         const orders = await prisma.order.findMany({
             where: {
                 OR: [

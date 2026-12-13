@@ -50,7 +50,7 @@ export function OrderTracker() {
             case "PENDING": return "รอชำระเงิน";
             case "PAID": return "ชำระเงินแล้ว";
             case "PROCESSING": return "กำลังจัดเตรียม";
-            case "SHIPPED": return "กำลังจัดส่ง";
+            case "SHIPPED": return "พร้อมเสิร์ฟ / กำลังจัดส่ง";
             case "COMPLETED": return "เสร็จสมบูรณ์";
             case "CANCELLED": return "ยกเลิกแล้ว";
             default: return status;
@@ -69,7 +69,7 @@ export function OrderTracker() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
                         type="text"
-                        placeholder="กรอกเบอร์โทรศัพท์เท่านั้น"
+                        placeholder="กรอกเบอร์โทรศัพท์ หรือ เลขที่ออเดอร์"
                         value={query}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 pl-10"
@@ -91,9 +91,14 @@ export function OrderTracker() {
                     <Card key={order.id} className="overflow-hidden border-2 hover:border-primary/50 transition-colors">
                         <CardHeader className="bg-muted/30 pb-3">
                             <div className="flex justify-between items-start">
-                                <div>
-                                    <p className="text-xs font-bold text-muted-foreground uppercase">Order ID</p>
-                                    <p className="font-mono text-xs">{order.id}</p>
+                                <div className="space-y-1">
+                                    {order.queueNumber && (
+                                        <span className="inline-block rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-bold">
+                                            คิวที่ #{order.queueNumber}
+                                        </span>
+                                    )}
+                                    <p className="text-xs font-bold text-muted-foreground uppercase">เลขที่ออเดอร์</p>
+                                    <p className="font-mono text-xs">{order.orderNumber || order.id}</p>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-xs font-bold text-muted-foreground uppercase">วันที่สั่งซื้อ</p>

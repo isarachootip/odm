@@ -4,12 +4,15 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { prisma as db } from "@/lib/prisma";
+import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
 
 export const dynamic = "force-dynamic";
 
 export default async function CustomersPage() {
     const session = await auth();
     if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+
+    await ensureFulfillmentSchema();
 
     const customers = await db.customerProfile.findMany({
         include: {

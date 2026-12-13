@@ -1,6 +1,8 @@
 import { prisma } from "./db";
 import * as line from "@line/bot-sdk";
-import { createCarousel, createCategoryBubble, createOrderTypeSelectionBubble } from "./flex-templates";
+import { createCarousel, createCategoryBubble } from "./flex-templates";
+import { buildCategoriesCarouselByBranchCode } from "./branch-categories-reply";
+import { awardRegistrationBonus } from "./loyalty-service";
 
 type CartSession = {
     id: string;
@@ -167,7 +169,7 @@ export async function handleRegistrationFlow(
                 }
             });
 
-            // Clear registration state and give points message
+            // Clear registration state and actually award registration bonus points
             await prisma.cartSession.update({
                 where: { id: session.id },
                 data: {
@@ -176,11 +178,16 @@ export async function handleRegistrationFlow(
                 }
             });
 
-            const orderTypeBubble = createOrderTypeSelectionBubble();
-            const messages: any[] = [
-                { type: "text", text: "ลงทะเบียนสำเร็จ 🎉 ขอบคุณครับ\n(คุณได้รับคะแนนสะสม 100 คะแนนเรียบร้อยแล้ว)" },
-                orderTypeBubble
-            ];
+            const bonusResult = await awardRegistrationBonus(userId);
+            const categoriesCarousel = await buildCategoriesCarouselByBranchCode(session.branchCode);
+            const bonusText = bonusResult.awarded
+                ? `ลงทะเบียนสำเร็จ 🎉 ขอบคุณครับ\n🎁 คุณได้รับคะแนนสะสม +${bonusResult.delta} คะแนน (คงเหลือ ${bonusResult.balance} คะแนน)`
+                : `ลงทะเบียนสำเร็จ 🎉 ขอบคุณครับ\n(แต้มสะสมคงเหลือ ${bonusResult.balance} คะแนน)`;
+
+            const messages: any[] = [{ type: "text", text: bonusText }];
+            if (categoriesCarousel) {
+                messages.push(categoriesCarousel);
+            }
 
             await client.replyMessage({
                 replyToken,
@@ -211,11 +218,11 @@ export async function handleRegistrationFlow(
                 }
             });
 
-            const orderTypeBubble = createOrderTypeSelectionBubble();
-            const messages: any[] = [
-                { type: "text", text: "บันทึกข้อมูลเรียบร้อยครับ 👍" },
-                orderTypeBubble
-            ];
+            const categoriesCarousel = await buildCategoriesCarouselByBranchCode(session.branchCode);
+            const messages: any[] = [{ type: "text", text: "บันทึกข้อมูลเรียบร้อยครับ 👍 เลือกหมวดหมู่อาหารได้เลยครับ 👇" }];
+            if (categoriesCarousel) {
+                messages.push(categoriesCarousel);
+            }
 
             await client.replyMessage({
                 replyToken,

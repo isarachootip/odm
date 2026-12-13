@@ -12,6 +12,12 @@ import { getProductBranchAvailability } from "../../../../lib/branch-catalog-ser
 import { getShopConfigForBranch } from "../../../../lib/shop-config";
 import { handleCheckoutFlow, startCheckout, handlePaymentSlip, handleOrderCompletion, handleOrderCancellation } from "../../../../lib/checkout-handler";
 import { handleRegistrationFlow } from "../../../../lib/registration-handler";
+import {
+    handleFollowEvent,
+    handleLoyaltyCheckCommand,
+    handleTrackOrdersCommand,
+} from "../../../../lib/line-member-handlers";
+import { buildBranchCategoriesCarousel } from "../../../../lib/branch-categories-reply";
 
 // Configuration
 const FALLBACK_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || process.env.LINE_ACCESS_TOKEN || "";
@@ -87,6 +93,38 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
             if (replyToken === "00000000000000000000000000000000" || replyToken === "ffffffffffffffffffffffffffffffff") {
                 console.log("Received LINE webhook verification ping. Skipping.");
                 continue;
+            }
+
+            // AUTO-CAPTURE LINE USER ID ON FOLLOW (ADD FRIEND)
+            if (event.type === "follow" && userId) {
+                try {
+                    await handleFollowEvent(userId, client);
+                    console.log(`Captured follow event for lineUserId: ${userId}`);
+                } catch (followErr) {
+                    console.error("Follow Event Error:", followErr);
+                }
+                continue;
+            }
+
+            // ALLOW READ-ONLY LOYALTY & TRACKING COMMANDS EVEN OUTSIDE SHOP HOURS
+            if (event.type === "message" && event.message?.type === "text" && userId) {
+                const quickCmd = event.message.text.trim();
+                if (quickCmd.match(/^(สะสมแต้ม|แต้มสะสม|เช็คแต้ม|คะแนนสะสม|points?)$/i)) {
+                    try {
+                        await handleLoyaltyCheckCommand(userId, client, replyToken);
+                    } catch (loyaltyErr) {
+                        console.error("Loyalty Command Error:", loyaltyErr);
+                    }
+                    continue;
+                }
+                if (quickCmd.match(/^(ติดตามอาหาร|ติดตามออเดอร์|เช็คสถานะ|สถานะอาหาร|track)$/i)) {
+                    try {
+                        await handleTrackOrdersCommand(userId, client, replyToken);
+                    } catch (trackErr) {
+                        console.error("Track Orders Command Error:", trackErr);
+                    }
+                    continue;
+                }
             }
 
             // --- SHOP CONFIG CHECK (Schedule & Busy) ---
@@ -471,9 +509,9 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                     try {
                         let profile = await prisma.customerProfile.findUnique({ where: { lineUserId: userId } });
                         
-                        if (!profile) {
-                            // NEW CUSTOMER: Start Registration Flow
-                            console.log("No profile found. Starting registration flow.");
+                        if (!profile || !profile.phone) {
+                            // NEW CUSTOMER (or auto-captured on follow without registration yet): Start Registration Flow
+                            console.log("No completed profile found. Starting registration flow.");
                             
                             await prisma.cartSession.upsert({
                                 where: { lineUserId: userId },
@@ -485,7 +523,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                                 replyToken,
                                 messages: [{
                                     type: "text",
-                                    text: "ร้านขออนุญาตเก็บข้อมูล ชื่อ เบอร์โทร เพื่อการสะสมแต้มและกิจกรรมร่วมกับทางร้านค้าเท่านั้น โดยจะได้คะแนนสะสม 100คะแนน ครบ สองร้อยคะแนน รับฟรี 1 one -dish- meals (1จาน)",
+                                    text: "ร้านขออนุญาตเก็บข้อมูล ชื่อ เบอร์โทร เพื่อการสะสมแต้มและกิจกรรมร่วมกับทางร้านค้าเท่านั้น โดยจะได้คะแนนสะสม 100 คะแนน (สั่งอาหารรับเพิ่ม 10 คะแนน/ออเดอร์ ครบ 200 คะแนน รับฟรีอาหารจานเดียว 1 จาน)",
                                     quickReply: {
                                         items: [
                                             { type: "action", action: { type: "message", label: "❌ ไม่อนุญาต", text: "ไม่อนุญาต" } },
@@ -500,21 +538,30 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                         console.error("Error checking customer profile:", e);
                     }
 
-                    // User already registered, show Order Type Selection
-                    const { createOrderTypeSelectionBubble } = require('../../../../lib/flex-templates');
+                    // User already registered: show active food categories directly (no pre-order step)
                     try {
-                        const orderTypeBubble = createOrderTypeSelectionBubble();
-                        await client.replyMessage({
-                            replyToken: replyToken,
-                            messages: [orderTypeBubble as any]
-                        });
-                        console.log("Order Type Selection sent!");
+                        const categoriesCarousel = await buildBranchCategoriesCarousel(branchConfig.branchId);
+                        if (categoriesCarousel) {
+                            await client.replyMessage({
+                                replyToken: replyToken,
+                                messages: [
+                                    { type: "text", text: "เลือกหมวดหมู่อาหารด้านล่างได้เลยค่ะ 👇" },
+                                    categoriesCarousel as any
+                                ]
+                            });
+                            console.log("Category Carousel sent directly!");
+                        } else {
+                            await client.replyMessage({
+                                replyToken: replyToken,
+                                messages: [{ type: "text", text: "ยังไม่มีหมวดหมู่สินค้าที่เปิดจำหน่ายในขณะนี้ค่ะ" }]
+                            });
+                        }
                     } catch (flexError: any) {
                         console.error("Flex Message Failed:", flexError);
                         try {
                             await client.replyMessage({
                                 replyToken: replyToken,
-                                messages: [{ type: "text", text: "กรุณาเลือกประเภทการสั่งอาหาร (เมนูไม่รองรับการแสดงผล)" }]
+                                messages: [{ type: "text", text: "กรุณาลองพิมพ์ 'เมนู' อีกครั้งค่ะ (ไม่สามารถแสดงหมวดหมู่ได้)" }]
                             });
                         } catch (e) { }
                     }

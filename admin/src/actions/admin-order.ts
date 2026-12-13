@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { OrderStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { awardOrderPointsIfEligible } from "@/lib/loyalty-service";
 
 export async function updateOrderStatus(orderId: string, newStatus: OrderStatus) {
     try {
@@ -18,6 +19,18 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
             where: { id: orderId },
             data: { status: newStatus },
         });
+
+        if ((newStatus === "PAID" || newStatus === "COMPLETED") && updatedOrder.lineUserId) {
+            try {
+                await awardOrderPointsIfEligible({
+                    orderId,
+                    lineUserId: updatedOrder.lineUserId,
+                    orderNumber: updatedOrder.orderNumber,
+                });
+            } catch (loyaltyErr) {
+                console.error("Failed to award loyalty points:", loyaltyErr);
+            }
+        }
 
         // Notify Chatbot (Fire and Forget)
         try {

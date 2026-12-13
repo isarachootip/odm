@@ -54,6 +54,26 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "CategoryBranch_categoryId_branchId_key" ON "CategoryBranch"("categoryId", "branchId")`,
   `CREATE INDEX IF NOT EXISTS "CategoryBranch_branchId_isActive_idx" ON "CategoryBranch"("branchId", "isActive")`,
   `CREATE INDEX IF NOT EXISTS "CategoryBranch_categoryId_idx" ON "CategoryBranch"("categoryId")`,
+  `ALTER TABLE "CustomerProfile"
+    ADD COLUMN IF NOT EXISTS "lineDisplayName" TEXT,
+    ADD COLUMN IF NOT EXISTS "linePictureUrl" TEXT,
+    ADD COLUMN IF NOT EXISTS "points" INTEGER NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "PointTransaction" (
+    "id" TEXT NOT NULL,
+    "customerProfileId" TEXT NOT NULL,
+    "lineUserId" TEXT NOT NULL,
+    "orderId" TEXT,
+    "type" TEXT NOT NULL,
+    "delta" INTEGER NOT NULL,
+    "balanceAfter" INTEGER NOT NULL,
+    "note" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PointTransaction_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "PointTransaction_customerProfileId_fkey" FOREIGN KEY ("customerProfileId") REFERENCES "CustomerProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PointTransaction_orderId_type_key" ON "PointTransaction"("orderId", "type")`,
+  `CREATE INDEX IF NOT EXISTS "PointTransaction_customerProfileId_createdAt_idx" ON "PointTransaction"("customerProfileId", "createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "PointTransaction_lineUserId_createdAt_idx" ON "PointTransaction"("lineUserId", "createdAt")`,
 ];
 
 let schemaSyncPromise: Promise<void> | null = null;
