@@ -6,7 +6,7 @@ export function Footer() {
             <div className="container mx-auto px-4">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
                     <div className="space-y-3">
-                        <h3 className="text-lg font-bold">ครัวคุณแหม่มซอย8</h3>
+                        <h3 className="text-lg font-bold">J-House</h3>
                         <p className="text-sm text-muted-foreground">
                             แพลตฟอร์ม E-commerce ที่ดีที่สุดสำหรับสินค้าคุณภาพ
                             ประสบการณ์การช้อปปิ้งที่เหนือระดับ
@@ -64,7 +64,7 @@ export function Footer() {
                 </div>
 
                 <div className="mt-10 border-t pt-6 text-center text-sm text-muted-foreground">
-                    © {new Date().getFullYear()} ครัวคุณแหม่มซอย8. All rights reserved.
+                    © {new Date().getFullYear()} J-House. All rights reserved.
                 </div>
             </div>
         </footer>

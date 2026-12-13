@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ครัวคุณแหม่มซอย8 - Food & Drink",
-  description: "Order your favorite food and drinks online from ครัวคุณแหม่มซอย8.",
+  title: "J-House | J-House Cuisine",
+  description: "J-House Cuisine - Order your favorite food and drinks online from J-House.",
 };
 
 import { Navbar } from "@/components/layout/Navbar";

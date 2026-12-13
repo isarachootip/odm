@@ -2,7 +2,7 @@ import { FlexBubble, FlexCarousel, FlexMessage } from "@line/bot-sdk";
 
 function getBaseUrl(): string {
     // Images are uploaded and served by the admin app
-    return process.env.ADMIN_URL || "https://admin.mamsoi8.online";
+    return process.env.ADMIN_URL || "https://jhousec.online";
 }
 
 // Helper to validate HTTPS URL

@@ -17,8 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ครัวคุณแหม่มซอย8",
-  description: "เตี๋ยวเรือ + ข้าวแกง รสเด็ด",
+  title: "J-House",
+  description: "J-House Cuisine",
 };
 
 export default function RootLayout({

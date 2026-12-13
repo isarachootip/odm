@@ -37,14 +37,14 @@ export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
                                 {/* ถ้าอัปโหลดรูป logo.png ไว้ในโฟลเดอร์ public แล้ว รูปจะแสดงตรงนี้ครับ */}
                                 <Image 
                                     src={logoUrl || "/logo.png"} 
-                                    alt="ครัวคุณแหม่มซอย8" 
+                                    alt="J-House" 
                                     fill 
                                     className="object-cover"
                                     priority
                                 />
                             </div>
                             <span className={`font-bold text-xl sm:text-3xl tracking-tight text-gray-900 ${charmFont.className}`}>
-                                ครัวคุณแหม่มซอย8
+                                J-House
                             </span>
                         </Link>
 
