@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
 import {
-  LOYALTY_ORDER_POINTS,
   LOYALTY_REWARD_LABEL,
   LOYALTY_REWARD_THRESHOLD,
+  calculateOrderEarnedPoints,
+  sumOrderItemQuantity,
   validateAdminAdjustment,
   validateRedemption,
 } from "@/lib/loyalty-rules";
@@ -45,14 +46,23 @@ export async function awardOrderPointsIfEligible(params: {
       return { awarded: false, delta: 0, balance: profile.points };
     }
 
+    const orderItems = await tx.orderItem.findMany({
+      where: { orderId: params.orderId },
+      select: { quantity: true },
+    });
+    const totalDishes = sumOrderItemQuantity(orderItems);
+    const earnedPoints = calculateOrderEarnedPoints(totalDishes);
+    if (earnedPoints <= 0) {
+      return { awarded: false, delta: 0, balance: profile.points };
+    }
+
     const updated = await tx.customerProfile.update({
       where: { id: profile.id },
-      data: { points: { increment: LOYALTY_ORDER_POINTS } },
+      data: { points: { increment: earnedPoints } },
     });
 
-    const label = params.orderNumber
-      ? `สะสมแต้มจากออเดอร์ #${params.orderNumber}`
-      : `สะสมแต้มจากออเดอร์ #${params.orderId.slice(-6).toUpperCase()}`;
+    const orderCode = params.orderNumber || params.orderId.slice(-6).toUpperCase();
+    const label = `สะสมแต้มจากออเดอร์ #${orderCode} (${totalDishes} จาน)`;
 
     await tx.pointTransaction.create({
       data: {
@@ -60,13 +70,13 @@ export async function awardOrderPointsIfEligible(params: {
         lineUserId,
         orderId: params.orderId,
         type: "ORDER_EARN",
-        delta: LOYALTY_ORDER_POINTS,
+        delta: earnedPoints,
         balanceAfter: updated.points,
         note: label,
       },
     });
 
-    return { awarded: true, delta: LOYALTY_ORDER_POINTS, balance: updated.points };
+    return { awarded: true, delta: earnedPoints, balance: updated.points };
   });
 }
 

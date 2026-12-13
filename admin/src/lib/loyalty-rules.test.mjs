@@ -1,23 +1,26 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LOYALTY_ORDER_POINTS,
+  LOYALTY_POINTS_PER_ITEM,
   LOYALTY_REGISTER_BONUS,
   LOYALTY_REWARD_THRESHOLD,
   calculateLoyaltySummary,
   calculateOrderEarnedPoints,
   createLoyaltyToken,
+  sumOrderItemQuantity,
   validateAdminAdjustment,
   validateRedemption,
   verifyLoyaltyToken,
 } from "./loyalty-rules.ts";
 
 describe("admin loyalty rules", () => {
-  it("matches J-House point constants and summary math", () => {
+  it("calculates 10 points per dish and summary math", () => {
     assert.equal(LOYALTY_REGISTER_BONUS, 100);
-    assert.equal(LOYALTY_ORDER_POINTS, 10);
+    assert.equal(LOYALTY_POINTS_PER_ITEM, 10);
     assert.equal(LOYALTY_REWARD_THRESHOLD, 200);
-    assert.equal(calculateOrderEarnedPoints(), 10);
+    assert.equal(calculateOrderEarnedPoints(0), 0);
+    assert.equal(calculateOrderEarnedPoints(2), 20);
+    assert.equal(sumOrderItemQuantity([{ quantity: 1 }, { quantity: 4 }]), 5);
     assert.equal(calculateLoyaltySummary(100).progressPercent, 50);
     assert.equal(calculateLoyaltySummary(200).canRedeem, true);
   });

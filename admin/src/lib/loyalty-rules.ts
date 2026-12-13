@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 export const LOYALTY_REGISTER_BONUS = 100;
-export const LOYALTY_ORDER_POINTS = 10;
+export const LOYALTY_POINTS_PER_ITEM = 10;
 export const LOYALTY_REWARD_THRESHOLD = 200;
 export const LOYALTY_REWARD_LABEL = "อาหารจานเดียวฟรี 1 จาน";
 
@@ -24,8 +24,20 @@ export type ValidationResult<T> =
   | ({ ok: true } & T)
   | { ok: false; error: string };
 
-export function calculateOrderEarnedPoints(): number {
-  return LOYALTY_ORDER_POINTS;
+export function sumOrderItemQuantity(
+  items: ReadonlyArray<{ quantity: number }>
+): number {
+  return items.reduce((total, item) => {
+    const qty = Number.isFinite(item.quantity) ? Math.max(0, Math.floor(item.quantity)) : 0;
+    return total + qty;
+  }, 0);
+}
+
+export function calculateOrderEarnedPoints(totalItems: number): number {
+  if (!Number.isFinite(totalItems) || totalItems <= 0) {
+    return 0;
+  }
+  return Math.floor(totalItems) * LOYALTY_POINTS_PER_ITEM;
 }
 
 export function calculateLoyaltySummary(rawPoints: number): LoyaltySummary {

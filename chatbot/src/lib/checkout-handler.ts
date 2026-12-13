@@ -1235,7 +1235,7 @@ export async function handlePaymentSlip(
             }
         });
 
-        // 7.5 Award Loyalty Points (+10 points per paid order, idempotent)
+        // 7.5 Award Loyalty Points (+10 points per dish in paid order, idempotent)
         let pointsMessage: string | null = null;
         try {
             const award = await awardOrderPoints({

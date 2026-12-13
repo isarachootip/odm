@@ -1,23 +1,34 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  LOYALTY_ORDER_POINTS,
+  LOYALTY_POINTS_PER_ITEM,
   LOYALTY_REGISTER_BONUS,
   LOYALTY_REWARD_THRESHOLD,
   calculateLoyaltySummary,
   calculateOrderEarnedPoints,
   createLoyaltyToken,
+  sumOrderItemQuantity,
   validateAdminAdjustment,
   validateRedemption,
   verifyLoyaltyToken,
 } from "./loyalty-rules.ts";
 
 describe("loyalty rules", () => {
-  it("uses expected J-House constants", () => {
+  it("calculates 10 points per dish accurately", () => {
     assert.equal(LOYALTY_REGISTER_BONUS, 100);
-    assert.equal(LOYALTY_ORDER_POINTS, 10);
+    assert.equal(LOYALTY_POINTS_PER_ITEM, 10);
     assert.equal(LOYALTY_REWARD_THRESHOLD, 200);
-    assert.equal(calculateOrderEarnedPoints(), 10);
+    assert.equal(calculateOrderEarnedPoints(0), 0);
+    assert.equal(calculateOrderEarnedPoints(-2), 0);
+    assert.equal(calculateOrderEarnedPoints(1), 10);
+    assert.equal(calculateOrderEarnedPoints(3), 30);
+    assert.equal(sumOrderItemQuantity([{ quantity: 2 }, { quantity: 3 }]), 5);
+    assert.equal(
+      calculateOrderEarnedPoints(
+        sumOrderItemQuantity([{ quantity: 2 }, { quantity: 1 }])
+      ),
+      30
+    );
   });
 
   it("computes loyalty progress summary accurately", () => {
@@ -50,18 +61,25 @@ describe("loyalty rules", () => {
   });
 
   it("validates redemption against minimum threshold and balance", () => {
-    const fail = validateRedemption(150);
-    assert.equal(fail.ok, false);
-
-    const ok = validateRedemption(230);
-    assert.deepEqual(ok, { ok: true, nextBalance: 30, cost: 200 });
+    assert.equal(validateRedemption(150).ok, false);
+    assert.deepEqual(validateRedemption(230), {
+      ok: true,
+      nextBalance: 30,
+      cost: 200,
+    });
   });
 
   it("validates admin point adjustments and blocks negative balance", () => {
     assert.equal(validateAdminAdjustment(50, 0).ok, false);
     assert.equal(validateAdminAdjustment(50, -60).ok, false);
-    assert.deepEqual(validateAdminAdjustment(50, -20), { ok: true, nextBalance: 30 });
-    assert.deepEqual(validateAdminAdjustment(50, 40), { ok: true, nextBalance: 90 });
+    assert.deepEqual(validateAdminAdjustment(50, -20), {
+      ok: true,
+      nextBalance: 30,
+    });
+    assert.deepEqual(validateAdminAdjustment(50, 40), {
+      ok: true,
+      nextBalance: 90,
+    });
   });
 
   it("creates and verifies signed loyalty tokens with expiration and tamper checks", () => {
@@ -69,16 +87,12 @@ describe("loyalty rules", () => {
     const now = 1_700_000_000_000;
     const token = createLoyaltyToken("U1234567890abcdef", secret, 3600, now);
 
-    const verified = verifyLoyaltyToken(token, secret, now + 1000);
-    assert.deepEqual(verified, { valid: true, lineUserId: "U1234567890abcdef" });
-
-    const expired = verifyLoyaltyToken(token, secret, now + 3_700_000);
-    assert.equal(expired.valid, false);
-
-    const wrongSecret = verifyLoyaltyToken(token, "other-secret", now + 1000);
-    assert.equal(wrongSecret.valid, false);
-
-    const tampered = verifyLoyaltyToken(token + "x", secret, now + 1000);
-    assert.equal(tampered.valid, false);
+    assert.deepEqual(verifyLoyaltyToken(token, secret, now + 1000), {
+      valid: true,
+      lineUserId: "U1234567890abcdef",
+    });
+    assert.equal(verifyLoyaltyToken(token, secret, now + 3_700_000).valid, false);
+    assert.equal(verifyLoyaltyToken(token, "other-secret", now + 1000).valid, false);
+    assert.equal(verifyLoyaltyToken(token + "x", secret, now + 1000).valid, false);
   });
 });

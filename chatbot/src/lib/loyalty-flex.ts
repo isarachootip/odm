@@ -1,6 +1,6 @@
 import type { messagingApi } from "@line/bot-sdk";
 import {
-  LOYALTY_ORDER_POINTS,
+  LOYALTY_POINTS_PER_ITEM,
   LOYALTY_REWARD_LABEL,
   createLoyaltyToken,
 } from "./loyalty-rules";
@@ -133,7 +133,7 @@ export function createLoyaltyCardFlexMessage(
           },
           {
             type: "text",
-            text: `✨ สั่งอาหารรับ +${LOYALTY_ORDER_POINTS} แต้ม / ออเดอร์`,
+            text: `✨ สั่งอาหารรับ +${LOYALTY_POINTS_PER_ITEM} แต้ม / จาน`,
             size: "xs",
             color: "#6B7280",
           },

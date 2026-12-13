@@ -3,7 +3,7 @@
 import { Gift, Sparkles, Clock, Award } from "lucide-react";
 import type { CustomerLoyaltyRecord } from "@/lib/loyalty-service";
 import {
-  LOYALTY_ORDER_POINTS,
+  LOYALTY_POINTS_PER_ITEM,
   LOYALTY_REWARD_LABEL,
 } from "@/lib/loyalty-rules";
 
@@ -93,7 +93,7 @@ export function PointsCardView({ record, sourceLabel }: PointsCardViewProps) {
         <div className="mt-6 pt-4 border-t border-white/15 flex items-center gap-2 text-xs text-amber-100">
           <Sparkles className="h-4 w-4 text-amber-300 flex-shrink-0" />
           <span>
-            รับ +{LOYALTY_ORDER_POINTS} แต้มทุกออเดอร์ที่ชำระเงินสำเร็จ • ครบ{" "}
+            รับ +{LOYALTY_POINTS_PER_ITEM} แต้มต่อจานทุกออเดอร์ที่ชำระเงินสำเร็จ • ครบ{" "}
             {summary.rewardThreshold} แต้ม แลกฟรี {LOYALTY_REWARD_LABEL}
           </span>
         </div>
@@ -110,7 +110,7 @@ export function PointsCardView({ record, sourceLabel }: PointsCardViewProps) {
         {record.transactions.length === 0 ? (
           <p className="text-sm text-slate-500 text-center py-8">
             ยังไม่มีประวัติรายการแต้มสะสม เริ่มสั่งอาหารผ่าน LINE เพื่อรับ +
-            {LOYALTY_ORDER_POINTS} แต้มต่อออเดอร์ได้เลยครับ
+            {LOYALTY_POINTS_PER_ITEM} แต้มต่อจานได้เลยครับ
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
