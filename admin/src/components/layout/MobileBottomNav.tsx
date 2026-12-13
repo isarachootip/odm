@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, UtensilsCrossed, ShoppingBag, Clock, MessageSquare, ShoppingCart } from "lucide-react";
+import { Home, UtensilsCrossed, Clock, ShoppingCart, Megaphone } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 
 export function MobileBottomNav() {
@@ -28,7 +28,7 @@ export function MobileBottomNav() {
         <Link
           href="/"
           className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors ${
-            isActive("/") && !isActive("/products") && !isActive("/tracker")
+            isActive("/") && !isActive("/products") && !isActive("/promotions") && !isActive("/tracker")
               ? "text-orange-600 font-bold"
               : "text-slate-500 hover:text-slate-900"
           }`}
@@ -48,6 +48,19 @@ export function MobileBottomNav() {
         >
           <UtensilsCrossed className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] leading-tight">เมนูอาหาร</span>
+        </Link>
+
+        {/* Promotions */}
+        <Link
+          href="/promotions"
+          className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors ${
+            isActive("/promotions")
+              ? "text-orange-600 font-bold"
+              : "text-slate-500 hover:text-slate-900"
+          }`}
+        >
+          <Megaphone className="w-5 h-5 mb-0.5" />
+          <span className="text-[10px] leading-tight">โปรโมชัน</span>
         </Link>
 
         {/* Cart Button (Trigger Drawer) */}

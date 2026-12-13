@@ -6,7 +6,20 @@
     "elements": "ส่วนประกอบ (Elements)",
     "features": "ฟีเจอร์หลัก (Features)",
     "more": "เพิ่มเติม (More)",
-    "shopByCategory": "เลือกตามหมวดหมู่"
+    "shopByCategory": "เลือกตามหมวดหมู่",
+    "promotions": "โปรโมชัน"
+  },
+  "Promotions": {
+    "badge": "Special Offers",
+    "title": "โปรโมชันพิเศษและดีลสุดคุ้ม",
+    "subtitle": "รวมแคมเปญส่วนลดพิเศษและเมนูราคาโปรโมชันสำหรับลูกค้าคนพิเศษ",
+    "campaignsTitle": "แคมเปญโปรโมชัน",
+    "hotDealsTitle": "เมนูราคาพิเศษ (Hot Deals)",
+    "itemsCount": "รายการ",
+    "viewAllMenu": "ดูเมนูทั้งหมด →",
+    "emptyTitle": "ยังไม่มีโปรโมชันในขณะนี้",
+    "emptyDescription": "สามารถเลือกชมเมนูอาหารและเครื่องดื่มทั้งหมดของเราได้ทันที",
+    "browseMenu": "ดูเมนูอาหารทั้งหมด"
   },
   "Hero": {
     "subtitle": "เมนูแนะนำ",

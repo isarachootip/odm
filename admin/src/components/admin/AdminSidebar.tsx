@@ -14,7 +14,8 @@ import {
   UtensilsCrossed, 
   Menu, 
   X,
-  ArrowLeft
+  ArrowLeft,
+  Megaphone
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/admin/categories", label: "Categories", icon: Package, roles: ["ADMIN", "SUPERVISOR", "STAFF"] },
   { href: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN", "SUPERVISOR"] },
   { href: "/admin/banners", label: "Banners", icon: Monitor, roles: ["ADMIN"] },
+  { href: "/admin/promotions", label: "Promotions (โปรโมชัน)", icon: Megaphone, roles: ["ADMIN"] },
   { href: "/admin/customers", label: "Customers", icon: Users, roles: ["ADMIN"] },
   { href: "/admin/evaluations", label: "Evaluations", icon: Settings, roles: ["ADMIN"] },
   { href: "/admin/bank", label: "Payment Settings", icon: Settings, roles: ["ADMIN"] },

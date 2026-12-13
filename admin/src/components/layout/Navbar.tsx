@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingCart, Search, User, RefreshCcw, Heart, Menu, ChevronDown, Package2, X } from "lucide-react";
+import { ShoppingCart, Search, User, RefreshCcw, Heart, Menu, ChevronDown, Package2, X, Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/context/CartContext";
 import { UserNav } from "../auth/UserNav";
@@ -55,6 +55,13 @@ export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
 
                     {/* Right: Actions */}
                     <div className="flex items-center gap-2.5 sm:gap-5 text-gray-800">
+                        <Link
+                            href="/promotions"
+                            className="flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-full text-xs font-bold transition-colors"
+                        >
+                            <Megaphone className="w-4 h-4 text-orange-600" />
+                            <span>{t("promotions")}</span>
+                        </Link>
                         <Link 
                             href="https://lin.ee/zHNI1PO" 
                             target="_blank" 

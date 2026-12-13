@@ -6,7 +6,20 @@
     "elements": "Elements",
     "features": "Core Features",
     "more": "More",
-    "shopByCategory": "Shop by Categories"
+    "shopByCategory": "Shop by Categories",
+    "promotions": "Promotions"
+  },
+  "Promotions": {
+    "badge": "Special Offers",
+    "title": "Exclusive Promotions & Hot Deals",
+    "subtitle": "Discover our latest campaigns, special bundles, and discounted menu items.",
+    "campaignsTitle": "Featured Campaigns",
+    "hotDealsTitle": "Discounted Menu (Hot Deals)",
+    "itemsCount": "offers",
+    "viewAllMenu": "View All Menu →",
+    "emptyTitle": "No Active Promotions Right Now",
+    "emptyDescription": "Check back soon or browse our full menu to order your favorites.",
+    "browseMenu": "Browse Full Menu"
   },
   "Hero": {
     "subtitle": "Signature Menu",
