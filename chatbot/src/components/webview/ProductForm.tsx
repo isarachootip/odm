@@ -6,6 +6,7 @@ import Image from "next/image";
 import { ChevronLeft, Minus, Plus, ShoppingBag, Utensils, Package, Truck, Check } from "lucide-react";
 import { Product } from "@prisma/client";
 import { useRouter } from "next/navigation";
+import { resolveProductPricing } from "../../lib/product-pricing";
 
 // Define option types manually to match the DB json
 type ProductOption = {
@@ -57,9 +58,11 @@ export default function ProductForm({ product, userId, branchCode }: ProductForm
     }
     const specs = { options: parsedSpecs?.options || [] };
 
+    const pricing = resolveProductPricing(product);
+
     // Calculate Total Price
     const calculateTotal = () => {
-        let total = Number(product.price) * quantity;
+        let total = pricing.effectivePrice * quantity;
 
         // Add option prices
         specs.options.forEach(opt => {
@@ -184,7 +187,15 @@ export default function ProductForm({ product, userId, branchCode }: ProductForm
             {/* Content */}
             <div className="bg-white -mt-6 rounded-t-3xl relative p-6 shadow-sm">
                 <h1 className="text-2xl font-bold text-gray-900">{product.name}</h1>
-                <p className="text-xl font-semibold text-yellow-600 mt-1">฿{Number(product.price)}</p>
+                {pricing.isOnPromotion ? (
+                    <div className="flex items-center gap-2 mt-1">
+                        <span className="text-2xl font-bold text-red-600">฿{pricing.effectivePrice}</span>
+                        <span className="text-base text-gray-400 line-through">฿{pricing.regularPrice}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">ราคาพิเศษ</span>
+                    </div>
+                ) : (
+                    <p className="text-xl font-semibold text-yellow-600 mt-1">฿{pricing.regularPrice}</p>
+                )}
                 <p className="text-sm text-gray-500 mt-2">{product.description}</p>
             </div>
 

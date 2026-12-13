@@ -115,7 +115,7 @@ export function createCategoryBubble(category: { name: string; image: string | n
     };
 }
 
-export function createProductBubble(product: { id: string; name: string; price: number; image: string | null; specifications?: any }, userId?: string, branchCode?: string): FlexBubble {
+export function createProductBubble(product: { id: string; name: string; price: number; originalPrice?: number; image: string | null; specifications?: any }, userId?: string, branchCode?: string): FlexBubble {
     const safeImage = getSafeImageUrl(product.image);
 
     // Parse specifications if string (JSON) or use as object
@@ -153,13 +153,41 @@ export function createProductBubble(product: { id: string; name: string; price: 
                     size: "md",
                     wrap: true
                 },
-                {
-                    type: "text",
-                    text: `${product.price} บาท`,
-                    size: "sm",
-                    color: "#EAB308",
-                    weight: "bold"
-                }
+                ...(product.originalPrice && product.originalPrice > product.price
+                    ? [
+                        {
+                            type: "box" as const,
+                            layout: "baseline" as const,
+                            spacing: "sm" as const,
+                            contents: [
+                                {
+                                    type: "text" as const,
+                                    text: `🔥 ${product.price} บาท`,
+                                    size: "md" as const,
+                                    color: "#DC2626",
+                                    weight: "bold" as const,
+                                    flex: 0
+                                },
+                                {
+                                    type: "text" as const,
+                                    text: `${product.originalPrice} บาท`,
+                                    size: "xs" as const,
+                                    color: "#94A3B8",
+                                    decoration: "line-through" as const,
+                                    flex: 0
+                                }
+                            ]
+                        }
+                    ]
+                    : [
+                        {
+                            type: "text" as const,
+                            text: `${product.price} บาท`,
+                            size: "sm" as const,
+                            color: "#EAB308",
+                            weight: "bold" as const
+                        }
+                    ])
             ],
             paddingAll: "12px"
         },

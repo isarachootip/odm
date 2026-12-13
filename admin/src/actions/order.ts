@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { resolveProductPricing } from "@/lib/product-pricing";
 import { getEffectiveShopConfig } from "@/lib/shop-config-service";
 import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
 import { revalidatePath } from "next/cache";
@@ -107,8 +108,8 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
                 return { error: `Product not found: ${item.id}` };
             }
 
-            // Base Price
-            let price = product.promotionPrice ? Number(product.promotionPrice) : Number(product.price);
+            // Base Price (date-aware promotion price)
+            let price = resolveProductPricing(product).effectivePrice;
 
             // Calculate Options Price
             let optionsPrice = 0;

@@ -1,10 +1,14 @@
 // Flex Message Templates for LINE Cart System
 import { FlexMessage, FlexBubble, FlexCarousel } from '@line/bot-sdk';
+import { resolveProductPricing } from './product-pricing';
 
 interface Product {
     id: string;
     name: string;
     price: number;
+    promotionPrice?: number | null;
+    promotionStart?: Date | string | null;
+    promotionEnd?: Date | string | null;
     images: string[];
     categoryId: string;
 }
@@ -47,9 +51,9 @@ export function createProductCarousel(products: Product[]): FlexMessage {
                     contents: [
                         {
                             type: 'text',
-                            text: `฿${product.price}`,
+                            text: `฿${resolveProductPricing(product).effectivePrice}`,
                             size: 'xl',
-                            color: '#EAB308',
+                            color: resolveProductPricing(product).isOnPromotion ? '#DC2626' : '#EAB308',
                             weight: 'bold',
                             flex: 0
                         }

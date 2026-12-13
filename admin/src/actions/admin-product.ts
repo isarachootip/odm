@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
 import { parseBranchOverridesInput } from "@/lib/branch-catalog-visibility";
+import { parsePromotionPriceFields } from "@/lib/product-pricing";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -72,6 +73,15 @@ export async function createProduct(formData: FormData) {
     return { error: "Missing required fields" };
   }
 
+  const promoParsed = parsePromotionPriceFields({
+    promotionPrice: formData.get("promotionPrice"),
+    promotionStart: formData.get("promotionStart"),
+    promotionEnd: formData.get("promotionEnd"),
+  });
+  if (!promoParsed.ok) {
+    return { error: promoParsed.error };
+  }
+
   try {
     await ensureCatalogBranchSchema();
     const variantsData = parseVariants(formData.get("variants") as string | null);
@@ -85,6 +95,9 @@ export async function createProduct(formData: FormData) {
         name,
         description,
         price,
+        promotionPrice: promoParsed.data.promotionPrice,
+        promotionStart: promoParsed.data.promotionStart,
+        promotionEnd: promoParsed.data.promotionEnd,
         categoryId,
         images: image ? [image] : [],
         specifications,
@@ -116,6 +129,8 @@ export async function createProduct(formData: FormData) {
   }
 
   revalidatePath("/admin/products");
+  revalidatePath("/promotions");
+  revalidatePath("/products");
   redirect("/admin/products");
 }
 
@@ -134,6 +149,15 @@ export async function updateProduct(id: string, formData: FormData) {
     .map((d) => parseInt(d, 10))
     .filter((d) => !Number.isNaN(d));
 
+  const promoParsed = parsePromotionPriceFields({
+    promotionPrice: formData.get("promotionPrice"),
+    promotionStart: formData.get("promotionStart"),
+    promotionEnd: formData.get("promotionEnd"),
+  });
+  if (!promoParsed.ok) {
+    return { error: promoParsed.error };
+  }
+
   try {
     await ensureCatalogBranchSchema();
     const variantsData = parseVariants(formData.get("variants") as string | null);
@@ -149,6 +173,9 @@ export async function updateProduct(id: string, formData: FormData) {
           name,
           description,
           price,
+          promotionPrice: promoParsed.data.promotionPrice,
+          promotionStart: promoParsed.data.promotionStart,
+          promotionEnd: promoParsed.data.promotionEnd,
           categoryId,
           isActive,
           isDailySpecial,
@@ -185,5 +212,7 @@ export async function updateProduct(id: string, formData: FormData) {
 
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${id}`);
+  revalidatePath("/promotions");
+  revalidatePath("/products");
   redirect("/admin/products");
 }

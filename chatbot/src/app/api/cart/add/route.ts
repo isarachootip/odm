@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
 import { checkProductAvailabilityByBranchCode } from "../../../../lib/branch-catalog-service";
+import { resolveProductPricing } from "../../../../lib/product-pricing";
 
 export async function POST(req: Request) {
     try {
@@ -74,8 +75,8 @@ export async function POST(req: Request) {
         //   note: string
         // }
 
-        // 3.1 Calculate Unit Price (Base + Options)
-        let unitPrice = Number(product.price);
+        // 3.1 Calculate Unit Price (Base + Options, date-aware promotion price)
+        let unitPrice = resolveProductPricing(product).effectivePrice;
         const specs = product.specifications as any;
 
         if (specs && specs.options) {

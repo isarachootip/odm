@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Camera, Loader2 } from "lucide-react";
 
 import { ProductOptionsEditor, ProductOptionGroup } from "./ProductOptionsEditor";
+import { ProductPromotionFields } from "./ProductPromotionFields";
 import {
     BranchAvailabilityMatrix,
     type BranchOption,
@@ -199,6 +200,13 @@ export function ProductForm({ categories, branches = [], product, action }: Prod
                         className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/50 focus:border-yellow-400"
                     />
                 </div>
+
+                {/* Promotion Price & Schedule */}
+                <ProductPromotionFields
+                    promotionPrice={product?.promotionPrice}
+                    promotionStart={product?.promotionStart}
+                    promotionEnd={product?.promotionEnd}
+                />
 
                 {/* Category */}
                 <div className="space-y-1">

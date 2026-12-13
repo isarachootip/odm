@@ -2,6 +2,7 @@ import { HeroCarousel } from "@/components/layout/HeroCarousel";
 import { ProductCard } from "@/components/product/ProductCard";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
+import { resolveProductPricing } from "@/lib/product-pricing";
 import { Product } from "@/types";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -18,16 +19,19 @@ async function getFeaturedProducts() {
     include: { Category: true }
   });
 
-  return products.map(p => ({
-    ...p,
-    price: Number(p.price),
-    salePrice: p.promotionPrice ? Number(p.promotionPrice) : undefined,
-    isNew: true, // For demo
-    category: p.Category?.name || "Featured",
-    inStock: true,
-    images: p.images.length > 0 ? p.images : ['/placeholder.jpg'],
-    availableDays: p.availableDays || []
-  })) as Product[];
+  return products.map(p => {
+    const pricing = resolveProductPricing(p);
+    return {
+      ...p,
+      price: pricing.regularPrice,
+      salePrice: pricing.salePrice,
+      isNew: true, // For demo
+      category: p.Category?.name || "Featured",
+      inStock: true,
+      images: p.images.length > 0 ? p.images : ['/placeholder.jpg'],
+      availableDays: p.availableDays || []
+    };
+  }) as Product[];
 }
 
 const CATEGORIES = [

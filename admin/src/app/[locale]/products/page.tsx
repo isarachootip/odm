@@ -5,6 +5,7 @@ import { Product } from "@/types";
 import { Button } from "@/components/ui/button";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogBranchSchema } from "@/lib/ensure-schema";
+import { resolveProductPricing } from "@/lib/product-pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -31,19 +32,22 @@ async function getProducts(searchParams: { category?: string; min?: string; max?
     });
 
     // Map Prisma result to Frontend Product Interface
-    return products.map(p => ({
-        id: p.id,
-        name: p.name,
-        nameTh: p.name, // Schema removed nameTh, use name as fallback
-        description: p.description || "",
-        price: Number(p.price) || 0,
-        salePrice: undefined,
-        images: p.images.length > 0 ? p.images : ['/placeholder.jpg'],
-        category: p.Category?.name || "Uncategorized",
-        inStock: p.inventory > 0,
-        isNew: (new Date().getTime() - new Date(p.createdAt).getTime()) < (7 * 24 * 60 * 60 * 1000),
-        availableDays: p.availableDays || []
-    })) as Product[];
+    return products.map(p => {
+        const pricing = resolveProductPricing(p);
+        return {
+            id: p.id,
+            name: p.name,
+            nameTh: p.name, // Schema removed nameTh, use name as fallback
+            description: p.description || "",
+            price: pricing.regularPrice,
+            salePrice: pricing.salePrice,
+            images: p.images.length > 0 ? p.images : ['/placeholder.jpg'],
+            category: p.Category?.name || "Uncategorized",
+            inStock: p.inventory > 0,
+            isNew: (new Date().getTime() - new Date(p.createdAt).getTime()) < (7 * 24 * 60 * 60 * 1000),
+            availableDays: p.availableDays || []
+        };
+    }) as Product[];
 }
 
 export default async function ProductsPage(props: { searchParams: Promise<{ category?: string; min?: string; max?: string; q?: string }> }) {

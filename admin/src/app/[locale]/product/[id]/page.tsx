@@ -3,6 +3,7 @@ import { ProductInfo } from "@/components/product/ProductInfo";
 import { ProductCard } from "@/components/product/ProductCard";
 import { Product } from "@/types";
 import { prisma } from "@/lib/prisma";
+import { resolveProductPricing } from "@/lib/product-pricing";
 
 export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
@@ -15,10 +16,11 @@ async function getProduct(id: string) {
 
     if (!p) return null;
 
+    const pricing = resolveProductPricing(p);
     return {
         ...p,
-        price: Number(p.price),
-        salePrice: p.promotionPrice ? Number(p.promotionPrice) : undefined,
+        price: pricing.regularPrice,
+        salePrice: pricing.salePrice,
         category: p.Category?.name || "General",
         inStock: true,
         availableDays: p.availableDays || []
@@ -32,14 +34,17 @@ async function getRelatedProducts() {
         include: { Category: true }
     });
 
-    return products.map(p => ({
-        ...p,
-        price: Number(p.price),
-        salePrice: p.promotionPrice ? Number(p.promotionPrice) : undefined,
-        category: p.Category?.name || "General",
-        inStock: true,
-        availableDays: p.availableDays || []
-    })) as Product[];
+    return products.map(p => {
+        const pricing = resolveProductPricing(p);
+        return {
+            ...p,
+            price: pricing.regularPrice,
+            salePrice: pricing.salePrice,
+            category: p.Category?.name || "General",
+            inStock: true,
+            availableDays: p.availableDays || []
+        };
+    }) as Product[];
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {

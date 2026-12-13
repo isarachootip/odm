@@ -18,6 +18,7 @@ import {
     handleTrackOrdersCommand,
 } from "../../../../lib/line-member-handlers";
 import { buildBranchCategoriesCarousel } from "../../../../lib/branch-categories-reply";
+import { resolveProductPricing } from "../../../../lib/product-pricing";
 
 // Configuration
 const FALLBACK_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || process.env.LINE_ACCESS_TOKEN || "";
@@ -334,13 +335,17 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const bubbles = products.map((p: any) => createProductBubble({
-                            id: p.id,
-                            name: `🔥 ${p.name}`, // Highlight name
-                            price: Number(p.price), 
-                            image: p.images && p.images.length > 0 ? p.images[0] : null,
-                            specifications: p.specifications 
-                        }, userId, branchConfig.branchCode));
+                        const bubbles = products.map((p: any) => {
+                            const pricing = resolveProductPricing(p);
+                            return createProductBubble({
+                                id: p.id,
+                                name: `🔥 ${p.name}`, // Highlight name
+                                price: pricing.effectivePrice,
+                                originalPrice: pricing.isOnPromotion ? pricing.regularPrice : undefined,
+                                image: p.images && p.images.length > 0 ? p.images[0] : null,
+                                specifications: p.specifications 
+                            }, userId, branchConfig.branchCode);
+                        });
 
                         const carousel = createCarousel(bubbles);
 
@@ -411,13 +416,17 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             continue;
                         }
 
-                        const bubbles = products.map((p: any) => createProductBubble({
-                            id: p.id,
-                            name: p.name,
-                            price: Number(p.price), // Convert Decimal to Number
-                            image: p.images && p.images.length > 0 ? p.images[0] : null,
-                            specifications: p.specifications // Pass specs to enable option flow
-                        }, userId, branchConfig.branchCode));
+                        const bubbles = products.map((p: any) => {
+                            const pricing = resolveProductPricing(p);
+                            return createProductBubble({
+                                id: p.id,
+                                name: p.name,
+                                price: pricing.effectivePrice,
+                                originalPrice: pricing.isOnPromotion ? pricing.regularPrice : undefined,
+                                image: p.images && p.images.length > 0 ? p.images[0] : null,
+                                specifications: p.specifications // Pass specs to enable option flow
+                            }, userId, branchConfig.branchCode);
+                        });
 
                         const carousel = createCarousel(bubbles);
 
@@ -664,7 +673,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             items.push({
                                 productId: product.id,
                                 name: product.name,
-                                price: Number(product.price),
+                                price: resolveProductPricing(product).effectivePrice,
                                 quantity: 1,
                                 image: product.images && product.images.length > 0 ? product.images[0] : null,
                                 selectedOptions: {}
@@ -751,7 +760,7 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                             });
                         } else {
                             // 2. All options selected -> Add to Cart
-                            let finalPrice = Number(product.price);
+                            let finalPrice = resolveProductPricing(product).effectivePrice;
                             const selectedOptionsDisplay: any = {};
                             const addonsList: string[] = []; // Legacy support for schema, but we should use 'items' options JSON really
 

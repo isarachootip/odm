@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { getPromotionById } from "@/lib/promotion-service";
 import { PromotionForm } from "@/components/admin/PromotionForm";
+import { PromotionProductLinker } from "@/components/admin/PromotionProductLinker";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,23 @@ export default async function EditPromotionPage({ params }: EditPromotionPagePro
   }
 
   const { id } = await params;
-  const [promotion, rawBranches] = await Promise.all([
+  const [promotion, rawBranches, rawProducts] = await Promise.all([
     getPromotionById(id),
     prisma.branch.findMany({
       orderBy: { name: "asc" },
       select: { id: true, name: true, code: true, lineChannelAccessToken: true },
+    }),
+    prisma.product.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        promotionPrice: true,
+        promotionStart: true,
+        promotionEnd: true,
+      },
     }),
   ]);
 
@@ -34,10 +47,26 @@ export default async function EditPromotionPage({ params }: EditPromotionPagePro
     hasLineToken: Boolean(b.lineChannelAccessToken?.trim()),
   }));
 
+  const products = rawProducts.map((p) => ({
+    id: p.id,
+    name: p.name,
+    price: Number(p.price),
+    promotionPrice: p.promotionPrice !== null ? Number(p.promotionPrice) : null,
+    promotionStart: p.promotionStart ? p.promotionStart.toISOString() : null,
+    promotionEnd: p.promotionEnd ? p.promotionEnd.toISOString() : null,
+  }));
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <h1 className="text-2xl font-bold text-slate-900">แก้ไขโปรโมชัน</h1>
       <PromotionForm initialData={promotion} branches={branches} />
+      <div className="max-w-2xl">
+        <PromotionProductLinker
+          products={products}
+          defaultStartDate={promotion.startDate}
+          defaultEndDate={promotion.endDate}
+        />
+      </div>
     </div>
   );
 }
