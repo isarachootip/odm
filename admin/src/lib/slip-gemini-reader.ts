@@ -1,5 +1,12 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { ExtractedSlipData, SlipConfidence } from "@/lib/slip-verification-types";
+import {
+  detectImageMimeType,
+  extractJsonObjectText,
+  formatGeminiReadError,
+  isModelUnavailableError,
+  resolveGeminiModelCandidates,
+} from "@/lib/slip-gemini-helpers";
 
 interface GeminiSlipJson {
   isSlip?: boolean;
@@ -47,7 +54,9 @@ export async function readSlipWithGeminiVision(imageBuffer: Buffer): Promise<Ext
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const mimeType = detectImageMimeType(imageBuffer);
+    const imageBase64 = imageBuffer.toString("base64");
+    const modelCandidates = resolveGeminiModelCandidates(process.env.GEMINI_MODEL);
 
     const prompt = `Analyze this image. Is it a Thai bank payment slip / transfer receipt?
 If yes, extract:
@@ -72,17 +81,43 @@ Return ONLY raw JSON without markdown fences:
   "confidence": "high" | "medium" | "low"
 }`;
 
-    const result = await model.generateContent([
-      prompt,
-      {
-        inlineData: {
-          data: imageBuffer.toString("base64"),
-          mimeType: "image/jpeg",
-        },
-      },
-    ]);
+    let rawText: string | null = null;
+    let lastError: unknown = null;
 
-    const cleaned = result.response.text().replace(/```json/gi, "").replace(/```/g, "").trim();
+    for (const modelName of modelCandidates) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0,
+          },
+        });
+        const result = await model.generateContent([
+          prompt,
+          {
+            inlineData: {
+              data: imageBase64,
+              mimeType,
+            },
+          },
+        ]);
+        rawText = result.response.text();
+        break;
+      } catch (modelErr: unknown) {
+        lastError = modelErr;
+        if (!isModelUnavailableError(modelErr)) {
+          throw modelErr;
+        }
+        console.warn(`Gemini model "${modelName}" unavailable, trying fallback...`);
+      }
+    }
+
+    if (rawText === null) {
+      throw lastError ?? new Error("No available Gemini model could process the slip");
+    }
+
+    const cleaned = extractJsonObjectText(rawText);
     const parsed = JSON.parse(cleaned) as GeminiSlipJson;
 
     return {
@@ -113,7 +148,7 @@ Return ONLY raw JSON without markdown fences:
       transRef: null,
       confidence: "low",
       provider: "GEMINI_VISION",
-      rawError: "ระบบ AI อ่านสลิปขัดข้องชั่วคราว จึงส่งให้แอดมินตรวจสอบแทน",
+      rawError: formatGeminiReadError(err),
     };
   }
 }

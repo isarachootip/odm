@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import menuData from "@/data/menu.json";
 
 // Configuration
-const API_KEY = process.env.GEMINI_API_KEY || "";
+const API_KEY = process.env.GEMINI_API_KEY?.trim() || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 
 // Initialize Gemini
 const genAI = new GoogleGenerativeAI(API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
 
 // Build menu string from JSON
 function getMenuString(): string {

@@ -1,5 +1,6 @@
 import type { ExtractedSlipData } from "@/lib/slip-verification-types";
 import { parseSlipAmount, readSlipWithGeminiVision } from "@/lib/slip-gemini-reader";
+import { detectImageMimeType } from "@/lib/slip-gemini-helpers";
 
 export interface SlipReaderConfig {
   isSlipokEnabled: boolean;
@@ -41,8 +42,10 @@ async function readWithSlipOk(
 
   try {
     const form = new FormData();
-    const blob = new Blob([new Uint8Array(imageBuffer)], { type: "image/jpeg" });
-    form.append("files", blob, "slip.jpg");
+    const mimeType = detectImageMimeType(imageBuffer);
+    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+    const blob = new Blob([new Uint8Array(imageBuffer)], { type: mimeType });
+    form.append("files", blob, `slip.${ext}`);
 
     const response = await fetch(`${SLIPOK_API_URL}/${branchId.trim()}`, {
       method: "POST",
