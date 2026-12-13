@@ -2,8 +2,10 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Product } from "@/types";
+import { buildCartItemKey } from "@/lib/campaign-pricing";
 
 export interface CartItem extends Product {
+    cartKey?: string;
     quantity: number;
     selectedOptions?: Record<string, string | string[]>;
     finalPrice?: number; // Price including add-ons
@@ -58,54 +60,61 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     const addItem = (product: Product, quantity = 1, options?: CartItem["selectedOptions"], priceOverride?: number) => {
         setItems((currentItems) => {
-            // Create a unique ID for this item including its options to separate variants
-            // For simplicity in this demo, we'll just treat every add as a new item if it has options, 
-            // or we could try to match deep equality.
-            // Let's stick to the previous simple logic but slightly improved:
-            // If options exist, we treat it as unique or we need a way to compare.
-            // For now, let's just append if options are present to avoid complex matching logic bugs in React state.
+            const cartKey = buildCartItemKey(product.id, options, product.promotionId);
+            const existingItemIndex = currentItems.findIndex((item) => {
+                const existingKey = item.cartKey || buildCartItemKey(item.id, item.selectedOptions, item.promotionId);
+                return existingKey === cartKey;
+            });
 
-            // Actually, let's try to match if options are identical.
-            const existingItemIndex = currentItems.findIndex((item) =>
-                item.id === product.id &&
-                JSON.stringify(item.selectedOptions) === JSON.stringify(options)
-            );
+            const resolvedFinalPrice =
+                priceOverride !== undefined
+                    ? priceOverride
+                    : product.salePrice !== undefined
+                        ? Number(product.salePrice)
+                        : Number(product.price);
 
             if (existingItemIndex > -1) {
                 const newItems = [...currentItems];
-                newItems[existingItemIndex].quantity += quantity;
+                newItems[existingItemIndex] = {
+                    ...newItems[existingItemIndex],
+                    cartKey,
+                    quantity: newItems[existingItemIndex].quantity + quantity,
+                    price: Number(product.price),
+                    salePrice: product.salePrice,
+                    promotionId: product.promotionId,
+                    promotionTitle: product.promotionTitle,
+                    finalPrice: resolvedFinalPrice,
+                };
                 return newItems;
             }
 
             return [...currentItems, {
                 ...product,
+                cartKey,
                 quantity,
                 selectedOptions: options,
-                price: priceOverride ? (priceOverride as any) : product.price, // Hacky type cast to Decimal/number compat
-                salePrice: priceOverride ? undefined : product.salePrice, // Clear sale price if base changed or keep logic? 
-                // Better: keep original price but use functional price for total
-                finalPrice: priceOverride || (product.salePrice ? Number(product.salePrice) : Number(product.price))
+                price: Number(product.price),
+                salePrice: product.salePrice,
+                finalPrice: resolvedFinalPrice,
             }];
         });
         setIsCartOpen(true); // Open cart when adding
     };
 
-    const removeItem = (productId: string) => {
-        // Note: This naive remove by ID might remove all variants of the product. 
-        // ideally we need a cartItemId. But for now let's keep it simple as user ID.
-        // Wait, if we have multiple variants, removing by product.ID removes all. 
-        // Let's filter by strict match or just accept this limitation for the demo.
-        setItems((currentItems) => currentItems.filter((item) => item.id !== productId));
+    const removeItem = (itemKeyOrProductId: string) => {
+        setItems((currentItems) =>
+            currentItems.filter((item) => (item.cartKey || item.id) !== itemKeyOrProductId)
+        );
     };
 
-    const updateQuantity = (productId: string, quantity: number) => {
+    const updateQuantity = (itemKeyOrProductId: string, quantity: number) => {
         if (quantity < 1) {
-            removeItem(productId);
+            removeItem(itemKeyOrProductId);
             return;
         }
         setItems((currentItems) =>
             currentItems.map((item) =>
-                item.id === productId ? { ...item, quantity } : item
+                (item.cartKey || item.id) === itemKeyOrProductId ? { ...item, quantity } : item
             )
         );
     };
@@ -117,7 +126,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const cartCount = items.reduce((total, item) => total + item.quantity, 0);
 
     const cartTotal = items.reduce((total, item) => {
-        const price = item.finalPrice || (item.salePrice ? Number(item.salePrice) : Number(item.price));
+        const price =
+            item.finalPrice !== undefined
+                ? item.finalPrice
+                : item.salePrice !== undefined
+                    ? Number(item.salePrice)
+                    : Number(item.price);
         return total + (price * item.quantity);
     }, 0);
 

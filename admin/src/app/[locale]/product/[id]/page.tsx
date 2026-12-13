@@ -3,12 +3,14 @@ import { ProductInfo } from "@/components/product/ProductInfo";
 import { ProductCard } from "@/components/product/ProductCard";
 import { Product } from "@/types";
 import { prisma } from "@/lib/prisma";
+import { ensurePromotionSchema } from "@/lib/ensure-schema";
 import { resolveProductPricing } from "@/lib/product-pricing";
+import { resolveCampaignProductPricing } from "@/lib/campaign-pricing";
 
 export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 
-async function getProduct(id: string) {
+async function getProduct(id: string, promotionId?: string) {
     const p = await prisma.product.findUnique({
         where: { id },
         include: { Category: true }
@@ -16,11 +18,24 @@ async function getProduct(id: string) {
 
     if (!p) return null;
 
-    const pricing = resolveProductPricing(p);
+    let campaign = null;
+    const trimmedPromoId = promotionId?.trim();
+    if (trimmedPromoId) {
+        await ensurePromotionSchema();
+        campaign = await prisma.promotion.findUnique({
+            where: { id: trimmedPromoId },
+            include: { items: true },
+        });
+    }
+
+    const pricing = resolveCampaignProductPricing(p, campaign);
     return {
         ...p,
         price: pricing.regularPrice,
         salePrice: pricing.salePrice,
+        promotionId: pricing.appliedPromotion?.id,
+        promotionTitle: pricing.appliedPromotion?.title,
+        promotionStatus: pricing.appliedPromotion?.status,
         category: p.Category?.name || "General",
         inStock: true,
         availableDays: p.availableDays || []
@@ -47,9 +62,15 @@ async function getRelatedProducts() {
     }) as Product[];
 }
 
-export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = await params;
-    const product = await getProduct(id);
+export default async function ProductPage({
+    params,
+    searchParams,
+}: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ promotionId?: string }>;
+}) {
+    const [{ id }, resolvedSearchParams] = await Promise.all([params, searchParams]);
+    const product = await getProduct(id, resolvedSearchParams?.promotionId);
     const relatedProducts = await getRelatedProducts();
 
     if (!product) {

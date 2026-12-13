@@ -2,18 +2,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { PromotionItemDTO } from "@/lib/promotion-rules";
+import { buildCampaignProductHref } from "@/lib/campaign-pricing";
 
 interface CampaignSkuCardProps {
   item: PromotionItemDTO;
   index: number;
+  promotionId: string;
 }
 
-export function CampaignSkuCard({ item, index }: CampaignSkuCardProps) {
+export function CampaignSkuCard({ item, index, promotionId }: CampaignSkuCardProps) {
   const hasDiscount = item.promoPrice < item.regularPrice;
 
   return (
     <Link
-      href={`/product/${item.productId}`}
+      href={buildCampaignProductHref(item.productId, promotionId)}
       className="group block rounded-2xl border border-orange-100 bg-white p-3.5 shadow-sm hover:shadow-md hover:border-orange-300 transition-all"
     >
       <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 mb-3">

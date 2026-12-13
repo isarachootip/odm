@@ -5,6 +5,9 @@ export interface Product {
     description?: string;
     price: number;
     salePrice?: number; // Optional promotion price
+    promotionId?: string;
+    promotionTitle?: string;
+    promotionStatus?: "ACTIVE" | "SCHEDULED";
     images: string[];
     specifications?: any;
     category: string;

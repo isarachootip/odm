@@ -69,8 +69,20 @@ export function CartSheet() {
                                 </div>
                             ) : (
                                 <ul className="space-y-4">
-                                    {items.map((item) => (
-                                        <li key={item.id} className="flex gap-4">
+                                    {items.map((item, idx) => {
+                                        const itemKey = item.cartKey || item.id;
+                                        const unitPrice =
+                                            item.finalPrice !== undefined
+                                                ? item.finalPrice
+                                                : item.salePrice !== undefined
+                                                    ? Number(item.salePrice)
+                                                    : Number(item.price);
+                                        const regularPrice = Number(item.price);
+                                        const isDiscounted = item.salePrice !== undefined && Number(item.salePrice) < regularPrice;
+                                        const regularLineTotal = (regularPrice + (unitPrice - Number(item.salePrice ?? regularPrice))) * item.quantity;
+
+                                        return (
+                                        <li key={`${itemKey}-${idx}`} className="flex gap-4">
                                             {/* Image */}
                                             <div className="relative h-20 w-20 flex-none overflow-hidden rounded-md border bg-gray-100">
                                                 <Image
@@ -86,7 +98,12 @@ export function CartSheet() {
                                                 <div className="flex justify-between gap-2">
                                                     <div>
                                                         <h3 className="text-sm font-medium line-clamp-1">{item.name}</h3>
-                                                        <p className="text-xs text-muted-foreground">{(item as any).Category?.name}</p>
+                                                        <p className="text-xs text-muted-foreground">{(item as any).Category?.name || item.category}</p>
+                                                        {item.promotionTitle && isDiscounted && (
+                                                            <span className="mt-1 inline-block rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800">
+                                                                โปร: {item.promotionTitle}
+                                                            </span>
+                                                        )}
                                                         {/* Custom Options Display */}
                                                         {item.selectedOptions && (
                                                             <div className="mt-1 text-xs text-gray-500 space-y-0.5">
@@ -99,7 +116,7 @@ export function CartSheet() {
                                                             </div>
                                                         )}
                                                     </div>
-                                                    <button onClick={() => removeItem(item.id)} className="text-muted-foreground hover:text-red-500">
+                                                    <button onClick={() => removeItem(itemKey)} className="text-muted-foreground hover:text-red-500">
                                                         <Trash2 className="h-4 w-4" />
                                                     </button>
                                                 </div>
@@ -107,26 +124,34 @@ export function CartSheet() {
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex items-center rounded-md border bg-background">
                                                         <button
-                                                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                                            onClick={() => updateQuantity(itemKey, item.quantity - 1)}
                                                             className="p-1 hover:bg-muted"
                                                         >
                                                             <Minus className="h-3 w-3" />
                                                         </button>
                                                         <span className="px-2 text-xs font-medium w-8 text-center">{item.quantity}</span>
                                                         <button
-                                                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                            onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                                                             className="p-1 hover:bg-muted"
                                                         >
                                                             <Plus className="h-3 w-3" />
                                                         </button>
                                                     </div>
-                                                    <div className="text-sm font-bold">
-                                                        ฿{((item.finalPrice || Number(item.salePrice) || Number(item.price)) * item.quantity).toLocaleString()}
+                                                    <div className="flex items-baseline gap-1.5 text-sm font-bold">
+                                                        {isDiscounted && regularLineTotal > unitPrice * item.quantity && (
+                                                            <span className="text-xs font-normal text-muted-foreground line-through">
+                                                                ฿{regularLineTotal.toLocaleString()}
+                                                            </span>
+                                                        )}
+                                                        <span className={isDiscounted ? "text-red-600" : undefined}>
+                                                            ฿{(unitPrice * item.quantity).toLocaleString()}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             </div>
                                         </li>
-                                    ))}
+                                        );
+                                    })}
                                 </ul>
                             )}
                         </div>

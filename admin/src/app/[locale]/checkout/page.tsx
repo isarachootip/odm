@@ -190,8 +190,9 @@ export default function CheckoutPage() {
         const cartItemsInput = items.map(item => ({
             id: item.id,
             quantity: item.quantity,
-            selectedOptions: (item as any).selectedOptions,
-            finalPrice: (item as any).finalPrice
+            selectedOptions: item.selectedOptions,
+            finalPrice: item.finalPrice,
+            promotionId: item.promotionId,
         }));
 
         const result = await createOrder(cartItemsInput, shipping);
@@ -431,17 +432,24 @@ export default function CheckoutPage() {
                                     </div>
                                     <div className="flex flex-1 flex-col justify-center">
                                         <h3 className="text-sm font-medium line-clamp-1">{item.name}</h3>
+                                        {item.promotionTitle && item.salePrice !== undefined && item.salePrice < item.price && (
+                                            <span className="mt-0.5 inline-block w-fit rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800">
+                                                โปร: {item.promotionTitle}
+                                            </span>
+                                        )}
                                         <div className="text-xs text-muted-foreground mt-1 space-y-0.5">
-                                            {(item as any).selectedOptions && Object.entries((item as any).selectedOptions || {}).map(([key, value]) => (
+                                            {item.selectedOptions && Object.entries(item.selectedOptions).map(([key, value]) => (
                                                 <div key={key} className="flex gap-1">
                                                     <span className="font-medium">{key}:</span>
-                                                    <span>{Array.isArray(value) ? (value as string[]).join(", ") : value as string}</span>
+                                                    <span>{Array.isArray(value) ? value.join(", ") : value}</span>
                                                 </div>
                                             ))}
                                         </div>
                                         <div className="mt-1 flex justify-between text-sm">
                                             <span className="text-muted-foreground">Qty {item.quantity}</span>
-                                            <span className="font-medium">฿{((item.salePrice || item.price) * item.quantity).toLocaleString()}</span>
+                                            <span className="font-medium">
+                                                ฿{((item.finalPrice !== undefined ? item.finalPrice : (item.salePrice !== undefined ? item.salePrice : item.price)) * item.quantity).toLocaleString()}
+                                            </span>
                                         </div>
                                     </div>
                                 </li>

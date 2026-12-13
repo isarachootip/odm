@@ -2,9 +2,9 @@
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { resolveProductPricing } from "@/lib/product-pricing";
+import { resolveCampaignProductPricing } from "@/lib/campaign-pricing";
 import { getEffectiveShopConfig } from "@/lib/shop-config-service";
-import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
+import { ensureFulfillmentSchema, ensurePromotionSchema } from "@/lib/ensure-schema";
 import { revalidatePath } from "next/cache";
 
 interface CartItemInput {
@@ -12,6 +12,7 @@ interface CartItemInput {
     quantity: number;
     selectedOptions?: Record<string, string | string[]>;
     finalPrice?: number;
+    promotionId?: string;
 }
 
 interface ShippingInput {
@@ -90,13 +91,32 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             }
         }
 
-        // 1. Fetch products
+        // 1. Fetch products & referenced campaign promotions (server-side price verification)
         const productIds = items.map((item) => item.id);
-        const dbProducts = await prisma.product.findMany({
-            where: { id: { in: productIds } },
-        });
+        const promotionIds = Array.from(
+            new Set(
+                items
+                    .map((item) => item.promotionId?.trim())
+                    .filter((id): id is string => Boolean(id))
+            )
+        );
+
+        const [dbProducts, dbPromotions] = await Promise.all([
+            prisma.product.findMany({
+                where: { id: { in: productIds } },
+            }),
+            promotionIds.length > 0
+                ? ensurePromotionSchema().then(() =>
+                    prisma.promotion.findMany({
+                        where: { id: { in: promotionIds } },
+                        include: { items: true },
+                    })
+                )
+                : Promise.resolve([]),
+        ]);
 
         const productsMap = new Map(dbProducts.map((p) => [p.id, p]));
+        const promotionsMap = new Map(dbPromotions.map((promo) => [promo.id, promo]));
 
         // 2. Calculate Total & Prepare OrderItems
         let total = 0;
@@ -108,8 +128,9 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
                 return { error: `Product not found: ${item.id}` };
             }
 
-            // Base Price (date-aware promotion price)
-            let price = resolveProductPricing(product).effectivePrice;
+            // Base Price (verified campaign promotion price or date-aware product promotion price)
+            const campaign = item.promotionId ? promotionsMap.get(item.promotionId.trim()) ?? null : null;
+            let price = resolveCampaignProductPricing(product, campaign).effectivePrice;
 
             // Calculate Options Price
             let optionsPrice = 0;

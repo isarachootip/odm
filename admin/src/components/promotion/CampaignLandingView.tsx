@@ -124,7 +124,12 @@ export function CampaignLandingView({ promotion, locale }: CampaignLandingViewPr
                 {promotion.items.length > 0 ? (
                   <div className="rounded-3xl bg-white/95 p-4 sm:p-5 shadow-xl border border-amber-100 space-y-4">
                     {promotion.items.map((item, idx) => (
-                      <CampaignSkuCard key={item.id} item={item} index={idx} />
+                      <CampaignSkuCard
+                        key={item.id}
+                        item={item}
+                        index={idx}
+                        promotionId={promotion.id}
+                      />
                     ))}
                   </div>
                 ) : (

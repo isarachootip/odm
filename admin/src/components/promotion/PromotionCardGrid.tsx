@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock, Sparkles } from "lucide-react";
 import { getPromotionStatus, type PromotionDTO } from "@/lib/promotion-rules";
+import { appendPromotionIdToActionUrl, buildCampaignProductHref } from "@/lib/campaign-pricing";
 
 interface PromotionCardGridProps {
   promotions: readonly PromotionDTO[];
@@ -29,7 +30,8 @@ export function PromotionCardGrid({ promotions, locale }: PromotionCardGridProps
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {promotions.map((promo) => {
-        const href = promo.actionUrl?.trim() || `/promotions/${promo.id}`;
+        const rawHref = promo.actionUrl?.trim() || `/promotions/${promo.id}`;
+        const href = appendPromotionIdToActionUrl(rawHref, promo.id);
         const isExternal = /^https?:\/\//i.test(href);
         const period = formatPeriod(promo.startDate, promo.endDate, locale);
         const status = getPromotionStatus(promo);
@@ -78,12 +80,13 @@ export function PromotionCardGrid({ promotions, locale }: PromotionCardGridProps
               {promo.items.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 my-2">
                   {promo.items.map((item) => (
-                    <span
+                    <Link
                       key={item.id}
-                      className="text-xs bg-orange-50 text-orange-800 border border-orange-200 rounded-md px-2 py-0.5 font-semibold"
+                      href={buildCampaignProductHref(item.productId, promo.id)}
+                      className="text-xs bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 rounded-md px-2 py-0.5 font-semibold transition-colors"
                     >
                       {item.productName} ฿{item.promoPrice}
-                    </span>
+                    </Link>
                   ))}
                 </div>
               )}

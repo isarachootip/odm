@@ -7,6 +7,7 @@ import { Product } from "@/types";
 import { cn } from "@/lib/utils";
 
 import { useCart } from "@/context/CartContext";
+import { PromotionPriceBadge } from "./PromotionPriceBadge";
 
 interface ProductInfoProps {
     product: Product;
@@ -57,7 +58,8 @@ export function ProductInfo({ product }: ProductInfoProps) {
     const increaseQty = () => setQuantity((prev) => prev + 1);
 
     // Calculate dynamic price
-    const basePrice = product.salePrice ? Number(product.salePrice) : Number(product.price);
+    const isDiscounted = product.salePrice !== undefined && Number(product.salePrice) < Number(product.price);
+    const basePrice = isDiscounted ? Number(product.salePrice) : Number(product.price);
 
     // Calculate extra price from selections
     const optionsPrice = productOptions.reduce((total: number, group: any) => {
@@ -121,12 +123,18 @@ export function ProductInfo({ product }: ProductInfoProps) {
         <div className="flex flex-col gap-6">
             {/* Header */}
             <div>
+                {product.promotionTitle && isDiscounted && (
+                    <PromotionPriceBadge
+                        title={product.promotionTitle}
+                        status={product.promotionStatus}
+                    />
+                )}
                 <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
                     {product.name}
                 </h1>
                 <div className="mt-2 flex items-center gap-4">
                     <div className="flex items-center gap-2">
-                        <span className="text-3xl font-bold text-gray-900">
+                        <span className={cn("text-3xl font-bold", isDiscounted ? "text-red-600" : "text-gray-900")}>
                             ฿{finalPricePerItem.toLocaleString()}
                         </span>
                         {optionsPrice > 0 && (
@@ -134,9 +142,9 @@ export function ProductInfo({ product }: ProductInfoProps) {
                                 ({basePrice} + {optionsPrice})
                             </span>
                         )}
-                        {product.salePrice && optionsPrice === 0 && (
+                        {isDiscounted && (
                             <span className="text-xl text-muted-foreground line-through">
-                                ฿{product.price.toLocaleString()}
+                                ฿{(Number(product.price) + optionsPrice).toLocaleString()}
                             </span>
                         )}
                     </div>
