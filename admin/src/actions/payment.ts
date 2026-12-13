@@ -2,12 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { ensureSlipSchema } from "@/lib/ensure-schema";
 import { saveUploadedSlip } from "@/lib/slip-storage";
-import { readPaymentSlip } from "@/lib/slip-reader";
-import {
-  evaluateSlipReading,
-  type SlipVerificationSummaryData,
-} from "@/lib/slip-verification-rules";
+import { runWebSlipVerification } from "@/lib/slip-upload-helpers";
+import type { SlipVerificationSummaryData } from "@/lib/slip-verification-rules";
 import {
   getNextBranchQueueInfo,
   resolveOrderLineUserId,
@@ -27,6 +25,8 @@ export async function uploadSlip(
   formData: FormData
 ): Promise<UploadSlipActionResult> {
   try {
+    await ensureSlipSchema();
+
     const rawFile = formData.get("slip");
     if (!(rawFile instanceof File)) {
       return { ok: false, error: "ไม่พบไฟล์ภาพสลิป กรุณาเลือกไฟล์ใหม่อีกครั้ง" };
@@ -35,7 +35,7 @@ export async function uploadSlip(
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       select: {
-        id: true, status: true, total: true, branchId: true,
+        id: true, status: true, total: true, branchId: true, createdAt: true,
         orderNumber: true, queueNumber: true, customerPhone: true,
         lineUserId: true, isPreorder: true,
       },
@@ -48,30 +48,15 @@ export async function uploadSlip(
     const saved = await saveUploadedSlip(orderId, rawFile);
     if (!saved.ok) return { ok: false, error: saved.error };
 
-    const paymentConfig = await prisma.paymentConfig.findFirst({
-      where: { isDefault: true },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const extracted = await readPaymentSlip(saved.data.originalBuffer, paymentConfig);
-    let isDuplicateRef = false;
-    if (extracted.transRef) {
-      const existingByRef = await prisma.order.findUnique({
-        where: { transactionRef: extracted.transRef },
-        select: { id: true },
-      });
-      isDuplicateRef = Boolean(existingByRef && existingByRef.id !== order.id);
-    }
-
     const orderTotal = Number(order.total);
-    const evaluation = evaluateSlipReading(extracted, {
-      orderTotal,
-      expectedReceiverName: paymentConfig?.accountName || null,
-      isPreorder: order.isPreorder,
-      slipTimeLimitMinutes: paymentConfig?.slipTimeLimitMinutes ?? 30,
-      slipPreorderTimeLimitMinutes: paymentConfig?.slipPreorderTimeLimitMinutes ?? 360,
-      isDuplicateRef,
-    });
+    const { slipImageHash, extracted, evaluation, verificationJson } =
+      await runWebSlipVerification({
+        orderId: order.id,
+        orderTotal,
+        orderCreatedAt: order.createdAt,
+        isPreorder: order.isPreorder,
+        originalBuffer: saved.data.originalBuffer,
+      });
 
     const lineUserId = await resolveOrderLineUserId(order.lineUserId, order.customerPhone);
     const orderDisplayCode = order.orderNumber || order.id.slice(-6).toUpperCase();
@@ -95,6 +80,9 @@ export async function uploadSlip(
           paymentSlipUrl: saved.data.fileUrl,
           paymentVerifiedAt: new Date(),
           transactionRef: extracted.transRef || undefined,
+          slipImageHash,
+          slipVerificationStatus: "APPROVED",
+          slipVerificationData: verificationJson,
           lineUserId: lineUserId ?? undefined,
         },
       });
@@ -137,7 +125,13 @@ export async function uploadSlip(
     if (evaluation.status === "MANUAL_REVIEW") {
       await prisma.order.update({
         where: { id: order.id },
-        data: { paymentSlipUrl: saved.data.fileUrl, lineUserId: lineUserId ?? undefined },
+        data: {
+          paymentSlipUrl: saved.data.fileUrl,
+          slipImageHash,
+          slipVerificationStatus: "MANUAL_REVIEW",
+          slipVerificationData: verificationJson,
+          lineUserId: lineUserId ?? undefined,
+        },
       });
 
       const lineNotification = await sendSlipManualReviewLineNotice({
@@ -167,7 +161,7 @@ export async function uploadSlip(
         lineNotification: {
           attempted: false,
           sent: false,
-          reason: "ยังไม่ได้ส่งแจ้งเตือน LINE เนื่องจากข้อมูลสลิปไม่ตรงกับยอดสั่งซื้อ",
+          reason: "ยังไม่ได้ส่งแจ้งเตือน LINE เนื่องจากข้อมูลสลิปไม่ผ่านการตรวจสอบ",
         },
       },
     };

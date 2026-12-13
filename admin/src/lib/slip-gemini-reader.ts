@@ -16,6 +16,7 @@ interface GeminiSlipJson {
   bank?: string | null;
   sender?: string | null;
   receiver?: string | null;
+  receiverAccount?: string | null;
   refNumber?: string | null;
   confidence?: string | null;
 }
@@ -34,6 +35,31 @@ export function parseSlipAmount(value: number | string | null | undefined): numb
   return null;
 }
 
+const SLIP_EXTRACTION_PROMPT = `Analyze this image. Is it a Thai bank payment slip / transfer receipt?
+If yes, extract:
+1. amount (number only, Thai Baht)
+2. date (YYYY-MM-DD in Gregorian calendar; convert Buddhist year BE by subtracting 543)
+3. time (HH:MM in 24-hour format)
+4. bank (e.g. KBank, SCB, BBL, Krungthai, Krungsri, TTB, GSB)
+5. sender (Sender Name if visible)
+6. receiver (Receiver Name if visible)
+7. receiverAccount (Receiver PromptPay phone number or bank account number as shown on the slip, preserving mask characters like xxx-xxx-1234 or xxx-x-x1234-x)
+8. refNumber (Transaction reference / ID if visible)
+
+Return ONLY raw JSON without markdown fences:
+{
+  "isSlip": boolean,
+  "amount": number | null,
+  "date": "YYYY-MM-DD" | null,
+  "time": "HH:MM" | null,
+  "bank": string | null,
+  "sender": string | null,
+  "receiver": string | null,
+  "receiverAccount": string | null,
+  "refNumber": string | null,
+  "confidence": "high" | "medium" | "low"
+}`;
+
 export async function readSlipWithGeminiVision(imageBuffer: Buffer): Promise<ExtractedSlipData> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -45,9 +71,11 @@ export async function readSlipWithGeminiVision(imageBuffer: Buffer): Promise<Ext
       bank: null,
       sender: null,
       receiver: null,
+      receiverAccount: null,
       transRef: null,
       confidence: "low",
       provider: "NONE",
+      readFailed: true,
       rawError: "ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือ SlipOK สำหรับอ่านสลิปอัตโนมัติ",
     };
   }
@@ -57,29 +85,6 @@ export async function readSlipWithGeminiVision(imageBuffer: Buffer): Promise<Ext
     const mimeType = detectImageMimeType(imageBuffer);
     const imageBase64 = imageBuffer.toString("base64");
     const modelCandidates = resolveGeminiModelCandidates(process.env.GEMINI_MODEL);
-
-    const prompt = `Analyze this image. Is it a Thai bank payment slip / transfer receipt?
-If yes, extract:
-1. amount (number only, Thai Baht)
-2. date (YYYY-MM-DD in Gregorian calendar; convert Buddhist year BE by subtracting 543)
-3. time (HH:MM in 24-hour format)
-4. bank (e.g. KBank, SCB, BBL, Krungthai, Krungsri, TTB, GSB)
-5. sender (Sender Name if visible)
-6. receiver (Receiver Name if visible)
-7. refNumber (Transaction reference / ID if visible)
-
-Return ONLY raw JSON without markdown fences:
-{
-  "isSlip": boolean,
-  "amount": number | null,
-  "date": "YYYY-MM-DD" | null,
-  "time": "HH:MM" | null,
-  "bank": string | null,
-  "sender": string | null,
-  "receiver": string | null,
-  "refNumber": string | null,
-  "confidence": "high" | "medium" | "low"
-}`;
 
     let rawText: string | null = null;
     let lastError: unknown = null;
@@ -94,13 +99,8 @@ Return ONLY raw JSON without markdown fences:
           },
         });
         const result = await model.generateContent([
-          prompt,
-          {
-            inlineData: {
-              data: imageBase64,
-              mimeType,
-            },
-          },
+          SLIP_EXTRACTION_PROMPT,
+          { inlineData: { data: imageBase64, mimeType } },
         ]);
         rawText = result.response.text();
         break;
@@ -128,12 +128,14 @@ Return ONLY raw JSON without markdown fences:
       bank: parsed.bank || null,
       sender: parsed.sender || null,
       receiver: parsed.receiver || null,
+      receiverAccount: parsed.receiverAccount || null,
       transRef: parsed.refNumber || null,
       confidence: normalizeConfidence(parsed.confidence),
       provider: "GEMINI_VISION",
+      readFailed: false,
       rawError: parsed.isSlip
         ? null
-        : "ภาพที่อัปโหลดไม่ใช่สลิปการโอนเงิน หรือไม่สามารถอ่านข้อความบนสลิปได้",
+        : "ภาพที่อัปโหลดไม่ใช่สลิปการโอนเงินของธนาคาร",
     };
   } catch (err: unknown) {
     console.error("Gemini Vision slip read error:", err);
@@ -145,9 +147,11 @@ Return ONLY raw JSON without markdown fences:
       bank: null,
       sender: null,
       receiver: null,
+      receiverAccount: null,
       transRef: null,
       confidence: "low",
       provider: "GEMINI_VISION",
+      readFailed: true,
       rawError: formatGeminiReadError(err),
     };
   }

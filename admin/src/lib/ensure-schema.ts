@@ -6,7 +6,12 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     ADD COLUMN IF NOT EXISTS "deliveryFee" DECIMAL(65,30) NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS "riderName" TEXT,
     ADD COLUMN IF NOT EXISTS "riderPhone" TEXT,
-    ADD COLUMN IF NOT EXISTS "riderStatus" TEXT DEFAULT 'PENDING'`,
+    ADD COLUMN IF NOT EXISTS "riderStatus" TEXT DEFAULT 'PENDING',
+    ADD COLUMN IF NOT EXISTS "slipImageHash" TEXT,
+    ADD COLUMN IF NOT EXISTS "slipVerificationStatus" TEXT,
+    ADD COLUMN IF NOT EXISTS "slipVerificationData" JSONB`,
+  `CREATE INDEX IF NOT EXISTS "Order_slipImageHash_idx" ON "Order"("slipImageHash")`,
+  `CREATE INDEX IF NOT EXISTS "Order_slipVerificationStatus_idx" ON "Order"("slipVerificationStatus")`,
   `ALTER TABLE "ShopConfig"
     ADD COLUMN IF NOT EXISTS "branchId" TEXT,
     ADD COLUMN IF NOT EXISTS "isDineInEnabled" BOOLEAN NOT NULL DEFAULT false,
@@ -142,3 +147,4 @@ export async function ensureFulfillmentSchema(): Promise<void> {
 
 export const ensureCatalogBranchSchema = ensureFulfillmentSchema;
 export const ensurePromotionSchema = ensureFulfillmentSchema;
+export const ensureSlipSchema = ensureFulfillmentSchema;

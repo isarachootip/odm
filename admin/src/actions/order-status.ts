@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { ensureSlipSchema } from "@/lib/ensure-schema";
 import { revalidatePath } from "next/cache";
 import { OrderStatus } from "@prisma/client";
 import { awardOrderPointsIfEligible } from "@/lib/loyalty-service";
@@ -11,6 +12,7 @@ import { sendOrderFulfillmentLineNotice } from "@/lib/line-status-notifier";
 
 export async function updateOrderStatus(orderId: string, newStatus: OrderStatus) {
   try {
+    await ensureSlipSchema();
     const session = await auth();
     if (session?.user?.role !== "ADMIN") {
       throw new Error("Unauthorized");
@@ -29,6 +31,9 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
         deliveryType: true,
         deliveryLocation: true,
         paymentSlipUrl: true,
+        transactionRef: true,
+        slipVerificationStatus: true,
+        slipVerificationData: true,
         branch: { select: { lineChannelAccessToken: true } },
       },
     });
@@ -49,6 +54,20 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
       estWaitMinutes = queueInfo.estWaitMinutes;
     }
 
+    let candidateTransRef: string | undefined;
+    if (newStatus === "PAID" && !order.transactionRef && order.slipVerificationData && typeof order.slipVerificationData === "object") {
+      const extractedRef = (order.slipVerificationData as { extracted?: { transRef?: string | null } }).extracted?.transRef;
+      if (extractedRef) {
+        const existingRef = await prisma.order.findUnique({
+          where: { transactionRef: extractedRef },
+          select: { id: true },
+        });
+        if (!existingRef || existingRef.id === orderId) {
+          candidateTransRef = extractedRef;
+        }
+      }
+    }
+
     await prisma.order.update({
       where: { id: orderId },
       data: {
@@ -56,6 +75,10 @@ export async function updateOrderStatus(orderId: string, newStatus: OrderStatus)
         ...(newStatus === "PAID" && !order.queueNumber
           ? { queueNumber: assignedQueueNumber, paymentVerifiedAt: new Date() }
           : {}),
+        ...(newStatus === "PAID" && order.slipVerificationStatus !== "APPROVED"
+          ? { slipVerificationStatus: "MANUAL_APPROVED" }
+          : {}),
+        ...(candidateTransRef ? { transactionRef: candidateTransRef } : {}),
         ...(resolvedLineUserId && !order.lineUserId ? { lineUserId: resolvedLineUserId } : {}),
       },
     });

@@ -5,8 +5,7 @@ import fs from "fs";
 import path from "path";
 import { createCarousel, createCategoryBubble, createProductBubble, createCartBubble, createQueueTicketBubble } from "./flex-templates";
 import { downloadLineContent } from "./line-content";
-import { analyzePaymentSlip } from "./gemini-vision";
-import { verifySlip } from "./slip-verifier";
+import { verifyOrderSlipForLine } from "./slip-checkout-service";
 import { generatePromptPayQR } from "./promptpay";
 import { uploadToMinIO } from "./minio";
 import { getShopConfigForBranch } from "./shop-config";
@@ -1040,199 +1039,57 @@ export async function handlePaymentSlip(
          });
  
          if (!order) throw new Error("Order not found");
+         if (["PAID", "PROCESSING", "SHIPPED", "COMPLETED"].includes(order.status)) {
+             await prisma.cartSession.update({
+                 where: { id: session.id },
+                 data: { state: null, items: [], orderId: null, tempData: {} }
+             });
+             await client.replyMessage({
+                 replyToken,
+                 messages: [{ type: "text", text: "✅ คำสั่งซื้อนี้ได้รับการยืนยันการชำระเงินเรียบร้อยแล้วค่ะ" }]
+             });
+             return true;
+         }
 
-         const paymentConfig = await prisma.paymentConfig.findFirst({
-            where: { isDefault: true }
-        });
+         const slipVerification = await verifyOrderSlipForLine(
+             {
+                 id: order.id,
+                 total: Number(order.total),
+                 createdAt: order.createdAt,
+                 isPreorder: order.isPreorder,
+             },
+             imageBuffer
+         );
 
-        let transactionRefToSave: string | null = null;
-        let isSlipApproved = false;
+         if (slipVerification.evaluation.status === "MISMATCH") {
+             await client.replyMessage({
+                 replyToken,
+                 messages: [{ type: "text", text: slipVerification.replyText }]
+             });
+             return true;
+         }
 
-        // --- SLIPOK VERIFICATION (IF ENABLED) ---
-        if (paymentConfig?.isSlipokEnabled) {
-            // 4. Analyze with Slip API (SlipOK)
-            console.log("Verifying slip with API...");
+         if (slipVerification.evaluation.status === "MANUAL_REVIEW") {
+             await prisma.order.update({
+                 where: { id: order.id },
+                 data: {
+                     paymentSlipUrl: fileUrl,
+                     slipImageHash: slipVerification.slipImageHash,
+                     slipVerificationStatus: "MANUAL_REVIEW",
+                     slipVerificationData: slipVerification.verificationJson,
+                 },
+             });
 
-            // Default to empty strings if not configured yet (will cause API to fail naturally if required)
-            const slipokBranchId = paymentConfig?.slipokBranchId || process.env.SLIPOK_BRANCH_ID || "";
-            const slipokApiKey = paymentConfig?.slipokApiKey || process.env.SLIPOK_API_KEY || "";
+             await client.replyMessage({
+                 replyToken,
+                 messages: [{ type: "text", text: slipVerification.replyText }]
+             });
+             return true;
+         }
 
-            let verificationResult;
-            let slipokFailed = false;
-            try {
-                verificationResult = await verifySlip(imageBuffer, slipokBranchId, slipokApiKey);
-                console.log("Verification Result:", verificationResult);
-            } catch (apiError) {
-                console.error("Slip Verification API Failed, falling back to Gemini Vision:", apiError);
-                slipokFailed = true;
-            }
-
-            // If SlipOK API failed, fallback to Gemini Vision
-            if (slipokFailed) {
-                console.log("SlipOK unavailable, using Gemini Vision fallback...");
-                let analysis;
-                try {
-                    analysis = await analyzePaymentSlip(imageBuffer);
-                    console.log("Gemini Fallback Analysis:", analysis);
-                } catch (geminiError) {
-                    console.error("Gemini also failed:", geminiError);
-                    analysis = { isSlip: true, amount: 0, confidence: "low" as const };
-                }
-
-                const orderTotal = Number(order.total);
-                const isAmountMatch = Math.abs((analysis.amount || 0) - orderTotal) < 5.0;
-
-                if (analysis.isSlip && analysis.confidence === "high" && !isAmountMatch) {
-                    await client.replyMessage({
-                        replyToken,
-                        messages: [{
-                            type: "text",
-                            text: `⚠️ ยอดเงินในสลิป (${analysis.amount} บาท) ไม่ตรงกับยอดสั่งซื้อ (${orderTotal} บาท)\n\nกรุณาตรวจสอบและส่งสลิปที่ถูกต้องอีกครั้ง`
-                        }]
-                    });
-                    return true;
-                }
-
-                isSlipApproved = true;
-            }
-
-            // Only process SlipOK result if the API didn't fail
-            if (!slipokFailed && verificationResult) {
-                if (!verificationResult.isValid) {
-                    await client.replyMessage({
-                        replyToken,
-                        messages: [{
-                            type: "text",
-                            text: `❌ ไม่สามารถตรวจสอบสลิปได้\nสาเหตุ: ${verificationResult.message || 'สลิปไม่ถูกต้อง'}\n\nกรุณาส่งภาพสลิปที่ถูกต้องเต็มใบอีกครั้ง`
-                        }]
-                    });
-                    return true;
-                }
-
-                // 5. Verify Amount (Strict Matching)
-                const orderTotal = Number(order.total);
-                const isAmountMatch = verificationResult.amount === orderTotal; // Exact match required for API
-
-                if (!isAmountMatch) {
-                    await client.replyMessage({
-                        replyToken,
-                        messages: [{
-                            type: "text",
-                            text: `⚠️ ยอดเงินในสลิป (${verificationResult.amount} บาท) ไม่ตรงกับยอดสั่งซื้อ (${orderTotal} บาท)\n\nกรุณาตรวจสอบและส่งสลิปที่ถูกต้องอีกครั้ง`
-                        }]
-                    });
-                    return true;
-                }
-
-                // 5.5 Prevent Slip Reuse (Check Transaction Ref)
-                if (verificationResult.transRef) {
-                    const existingOrder = await prisma.order.findUnique({
-                        where: { transactionRef: verificationResult.transRef }
-                    });
-
-                    if (existingOrder && existingOrder.id !== order.id) {
-                        await client.replyMessage({
-                            replyToken,
-                            messages: [{
-                                type: "text",
-                                text: `⚠️ สลิปนี้ถูกใช้งานไปแล้ว (รหัสอ้างอิง: ${verificationResult.transRef})\n\nกรุณาใช้สลิปที่ถูกต้องสำหรับการสั่งซื้อนี้`
-                            }]
-                        });
-                        return true;
-                    }
-                    transactionRefToSave = verificationResult.transRef;
-                }
-                isSlipApproved = true;
-            }
-        } 
-        // --- FALLBACK MULTI-MODAL VERIFICATION (GEMINI VISION) ---
-        else {
-            console.log("Verifying slip with Gemini Flash Vision...");
-            let analysis;
-            try {
-                analysis = await analyzePaymentSlip(imageBuffer);
-                console.log("Analysis Result:", analysis);
-            } catch (geminiError) {
-                console.error("Gemini Verification Failed, falling back to manual approval:", geminiError);
-                // Fallback for demo/error cases: Assume valid if Gemini fails
-                analysis = {
-                    isSlip: true,
-                    amount: 0,
-                    confidence: "low" as const
-                };
-            }
-
-            const orderTotal = Number(order.total);
-            const isAmountMatch = Math.abs((analysis.amount || 0) - orderTotal) < 5.0; // Tolerance 5 baht
-
-            // Slip Validation: Amount
-            if (analysis.isSlip && analysis.confidence === "high" && !isAmountMatch) {
-                await client.replyMessage({
-                    replyToken,
-                    messages: [{
-                        type: "text",
-                        text: `⚠️ ยอดเงินในสลิป (${analysis.amount} บาท) ไม่ตรงกับยอดสั่งซื้อ (${orderTotal} บาท)\n\nกรุณาตรวจสอบและส่งสลิปที่ถูกต้องอีกครั้ง`
-                    }]
-                });
-                return true;
-            }
-
-            // Slip Validation: Receiver Name Match
-            if (analysis.isSlip && analysis.confidence === "high" && analysis.receiver && paymentConfig?.accountName) {
-                const slipName = analysis.receiver.toLowerCase().replace(/นาย|นาง|นางสาว|mr\.|ms\.|mrs\./g, "").replace(/\s/g, "");
-                const confName = paymentConfig.accountName.toLowerCase().replace(/นาย|นาง|นางสาว|mr\.|ms\.|mrs\./g, "").replace(/\s/g, "");
-                
-                if (!slipName.includes(confName) && !confName.includes(slipName)) {
-                     // Name mismatch - log for now, or could flag as manual review
-                     console.log(`Name mismatch: ${analysis.receiver} vs ${paymentConfig.accountName}`);
-                }
-            }
-
-            // Slip Validation: Time limit
-            let isTimeExpired = false;
-            if (analysis.isSlip && analysis.confidence === "high" && analysis.date && analysis.time) {
-                try {
-                    const slipDateStr = `${analysis.date}T${analysis.time}:00+07:00`;
-                    const slipDate = new Date(slipDateStr);
-                    
-                    if (!isNaN(slipDate.getTime())) {
-                        const now = new Date();
-                        const diffMinutes = (now.getTime() - slipDate.getTime()) / (1000 * 60);
-                        
-                        const timeLimit = order.isPreorder 
-                            ? (paymentConfig?.slipPreorderTimeLimitMinutes || 360) 
-                            : (paymentConfig?.slipTimeLimitMinutes || 30);
-                            
-                        if (diffMinutes > timeLimit) {
-                            isTimeExpired = true;
-                        }
-                    }
-                } catch(e) {
-                    console.error("Time parsing error", e);
-                }
-            }
-
-            if (isTimeExpired) {
-                // Send to manual review
-                await prisma.order.update({
-                    where: { id: order.id },
-                    data: { paymentSlipUrl: fileUrl } // Status remains PENDING
-                });
-
-                await client.replyMessage({
-                    replyToken,
-                    messages: [{
-                        type: "text",
-                        text: `⚠️ สลิปอยู่นอกเงื่อนไขเวลา แอดมินจะทำการตรวจสอบสลิปและยืนยันออเดอร์ให้โดยเร็วที่สุดค่ะ`
-                    }]
-                });
-                return true; // Stop here, do not generate queue number yet.
-            }
-            
-            isSlipApproved = true; // passed loose checking
-        }
-
-        if (!isSlipApproved) return true; // Safety catch
+         const transactionRefToSave = slipVerification.transactionRefToSave;
+         const slipImageHashToSave = slipVerification.slipImageHash;
+         const slipVerificationJsonToSave = slipVerification.verificationJson;
 
         // 6. Generate Queue Number (If pass or uncertain)
         const today = new Date();
@@ -1256,7 +1113,10 @@ export async function handlePaymentSlip(
                 queueNumber,
                 paymentSlipUrl: fileUrl,
                 paymentVerifiedAt: new Date(),
-                transactionRef: transactionRefToSave // Save reference to prevent reuse if from API
+                transactionRef: transactionRefToSave || undefined,
+                slipImageHash: slipImageHashToSave,
+                slipVerificationStatus: 'APPROVED',
+                slipVerificationData: slipVerificationJsonToSave,
             }
         });
 

@@ -3,10 +3,12 @@ import { OrderManagement } from "@/components/admin/OrderManagement";
 import { BranchSwitcher } from "@/components/admin/BranchSwitcher";
 
 import { auth } from "@/auth";
+import { ensureSlipSchema } from "@/lib/ensure-schema";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage(props: { searchParams: Promise<{ branchId?: string }> }) {
+    await ensureSlipSchema();
     const session = await auth();
     const isAdmin = session?.user?.role === 'ADMIN';
     const userBranchId = session?.user?.branchId;

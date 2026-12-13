@@ -1,80 +1,138 @@
-import axios from 'axios';
+import { detectImageMimeType } from "./gemini-vision-helpers";
 
-const SLIPOK_API_URL = 'https://api.slipok.com/api/line/apikey';
+const SLIPOK_API_URL = "https://api.slipok.com/api/line/apikey";
+
+interface SlipOkParty {
+  displayName?: string;
+  name?: string;
+  proxy?: { type?: string; value?: string };
+  account?: { type?: string; value?: string };
+}
+
+interface SlipOkApiResponse {
+  success?: boolean;
+  message?: string;
+  data?: {
+    amount?: number;
+    transDate?: string;
+    transTime?: string;
+    sendingBank?: string;
+    transRef?: string;
+    sender?: SlipOkParty;
+    receiver?: SlipOkParty;
+  };
+}
 
 export type SlipVerificationResult = {
-    isValid: boolean;
-    amount: number;
-    date: string;
-    time: string;
-    sender: string;
-    receiver: string;
-    transRef: string;
-    message?: string; // For error messages
+  isValid: boolean;
+  serviceUnavailable?: boolean;
+  amount: number;
+  date: string;
+  time: string;
+  bank?: string;
+  sender: string;
+  receiver: string;
+  receiverAccount?: string;
+  transRef: string;
+  message?: string;
 };
 
-export async function verifySlip(imageBuffer: Buffer, branchId: string, apiKey: string): Promise<SlipVerificationResult> {
-    try {
-        // Option 1: Using form-data with the image buffer directly
-        // Create form data using native Node APIs or a package like form-data
-        const FormData = require('form-data');
-        const form = new FormData();
+function normalizeSlipOkDate(rawDate: string | undefined): string {
+  if (!rawDate) return "";
+  const digits = rawDate.replace(/\D/g, "");
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+  return rawDate;
+}
 
-        // Append the buffer directly, giving it a filename so the API knows it's a file
-        form.append('files', imageBuffer, {
-            filename: 'slip.jpg',
-            contentType: 'image/jpeg',
-        });
+export async function verifySlip(
+  imageBuffer: Buffer,
+  branchId: string,
+  apiKey: string
+): Promise<SlipVerificationResult> {
+  if (!branchId.trim() || !apiKey.trim()) {
+    return {
+      isValid: false,
+      serviceUnavailable: true,
+      amount: 0,
+      date: "",
+      time: "",
+      sender: "",
+      receiver: "",
+      transRef: "",
+      message: "SlipOK credentials not configured",
+    };
+  }
 
-        // Add headers required by SlipOK (Branch ID and API Key usually sent in headers)
-        const headers = {
-            'x-authorization': apiKey,
-            ...form.getHeaders()
-        };
+  try {
+    const form = new FormData();
+    const mimeType = detectImageMimeType(imageBuffer);
+    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+    const blob = new Blob([new Uint8Array(imageBuffer)], { type: mimeType });
+    form.append("files", blob, `slip.${ext}`);
 
-        const response = await axios.post(`${SLIPOK_API_URL}/${branchId}`, form, {
-            headers,
-            // Don't throw errors on 400 status codes so we can read the validation response
-            validateStatus: (status) => status < 500
-        });
+    const response = await fetch(`${SLIPOK_API_URL}/${branchId.trim()}`, {
+      method: "POST",
+      headers: { "x-authorization": apiKey.trim() },
+      body: form,
+    });
 
-        const data = response.data;
-
-        // Note: The specific response format depends on SlipOK's API documentation.
-        // Assuming a common structure for success/failure:
-        if (data.success && data.data) {
-            return {
-                isValid: true,
-                amount: data.data.amount || 0,
-                date: data.data.transDate || '',
-                time: data.data.transTime || '',
-                sender: data.data.sender?.name || 'Unknown',
-                receiver: data.data.receiver?.name || 'Unknown',
-                transRef: data.data.transRef || 'REF' + Date.now(),
-            };
-        } else {
-            return {
-                isValid: false,
-                amount: 0,
-                date: '',
-                time: '',
-                sender: '',
-                receiver: '',
-                transRef: '',
-                message: data.message || 'Slip verification failed',
-            };
-        }
-    } catch (error: any) {
-        console.error("Slip Verification API Error:", error.response?.data || error.message);
-        return {
-            isValid: false,
-            amount: 0,
-            date: '',
-            time: '',
-            sender: '',
-            receiver: '',
-            transRef: '',
-            message: 'Error communicating with verification service',
-        };
+    if (response.status >= 500) {
+      return {
+        isValid: false,
+        serviceUnavailable: true,
+        amount: 0,
+        date: "",
+        time: "",
+        sender: "",
+        receiver: "",
+        transRef: "",
+        message: "SlipOK service temporarily unavailable",
+      };
     }
+
+    const payload = (await response.json()) as SlipOkApiResponse;
+    if (payload.success && payload.data) {
+      const receiverAccount =
+        payload.data.receiver?.proxy?.value?.trim() ||
+        payload.data.receiver?.account?.value?.trim() ||
+        undefined;
+      return {
+        isValid: true,
+        amount: Number(payload.data.amount) || 0,
+        date: normalizeSlipOkDate(payload.data.transDate),
+        time: payload.data.transTime?.slice(0, 5) || "",
+        bank: payload.data.sendingBank || undefined,
+        sender: payload.data.sender?.displayName || payload.data.sender?.name || "",
+        receiver: payload.data.receiver?.displayName || payload.data.receiver?.name || "",
+        receiverAccount,
+        transRef: payload.data.transRef || "",
+      };
+    }
+
+    return {
+      isValid: false,
+      amount: 0,
+      date: "",
+      time: "",
+      sender: "",
+      receiver: "",
+      transRef: "",
+      message: payload.message || "SlipOK ไม่สามารถยืนยัน QR บนสลิปได้",
+    };
+  } catch (error: unknown) {
+    console.error("Slip Verification API Error:", error);
+    return {
+      isValid: false,
+      serviceUnavailable: true,
+      amount: 0,
+      date: "",
+      time: "",
+      sender: "",
+      receiver: "",
+      transRef: "",
+      message: "Error communicating with verification service",
+    };
+  }
 }

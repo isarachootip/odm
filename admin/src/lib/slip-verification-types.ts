@@ -1,6 +1,9 @@
 export type SlipProvider = "SLIPOK" | "GEMINI_VISION" | "NONE";
 export type SlipConfidence = "high" | "medium" | "low";
 export type SlipDecisionStatus = "APPROVED" | "MISMATCH" | "MANUAL_REVIEW";
+export type PersistedSlipVerificationStatus =
+  | SlipDecisionStatus
+  | "MANUAL_APPROVED";
 
 export interface ExtractedSlipData {
   isSlip: boolean;
@@ -10,19 +13,27 @@ export interface ExtractedSlipData {
   bank: string | null;
   sender: string | null;
   receiver: string | null;
+  receiverAccount: string | null;
   transRef: string | null;
   confidence: SlipConfidence;
   provider: SlipProvider;
+  readFailed?: boolean;
   rawError?: string | null;
 }
 
 export interface SlipEvaluationContext {
   orderTotal: number;
   expectedReceiverName: string | null;
+  expectedPromptpayNumber?: string | null;
+  expectedAccountNumber?: string | null;
+  orderCreatedAt?: Date | null;
   isPreorder: boolean;
   slipTimeLimitMinutes: number;
   slipPreorderTimeLimitMinutes: number;
+  orderTimeSkewMinutes?: number;
+  futureSkewMinutes?: number;
   isDuplicateRef: boolean;
+  isDuplicateImage?: boolean;
   now?: Date;
 }
 
@@ -38,6 +49,18 @@ export interface SlipEvaluationResult {
   headline: string;
   reason: string;
   nextStepText: string;
+  checks: SlipCheckItem[];
+}
+
+export interface PersistedSlipVerificationData {
+  status: PersistedSlipVerificationStatus;
+  provider: SlipProvider;
+  readable: boolean;
+  headline: string;
+  reason: string;
+  verifiedAt: string;
+  orderTotal: number;
+  extracted: ExtractedSlipData;
   checks: SlipCheckItem[];
 }
 

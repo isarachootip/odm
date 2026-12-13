@@ -7,15 +7,18 @@ import {
 } from "./gemini-vision-helpers";
 
 export type SlipAnalysisResult = {
-  amount: number;
+  amount: number | null;
   date: string;
   time: string;
   bank?: string;
   sender?: string;
   receiver?: string;
+  receiverAccount?: string;
   refNumber?: string;
   confidence: "high" | "medium" | "low";
   isSlip: boolean;
+  readFailed?: boolean;
+  rawError?: string;
 };
 
 interface RawSlipAnalysis {
@@ -26,17 +29,18 @@ interface RawSlipAnalysis {
   bank?: string | null;
   sender?: string | null;
   receiver?: string | null;
+  receiverAccount?: string | null;
   refNumber?: string | null;
   confidence?: string | null;
 }
 
-function parseAmount(value: number | string | null | undefined): number {
+export function parseSlipAmount(value: number | string | null | undefined): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
     const parsed = Number(value.replace(/,/g, "").trim());
-    return Number.isFinite(parsed) ? parsed : 0;
+    return Number.isFinite(parsed) ? parsed : null;
   }
-  return 0;
+  return null;
 }
 
 function normalizeConfidence(value: string | null | undefined): "high" | "medium" | "low" {
@@ -44,11 +48,44 @@ function normalizeConfidence(value: string | null | undefined): "high" | "medium
   return "low";
 }
 
+const SLIP_EXTRACTION_PROMPT = `Analyze this image. Is it a Thai bank payment slip / transfer receipt?
+If yes, extract the following information:
+1. amount (Thai Baht, numbers only)
+2. date (YYYY-MM-DD format in Gregorian calendar; convert Buddhist year BE by subtracting 543)
+3. time (HH:MM format in 24-hour clock)
+4. bank (e.g. KBank, SCB, BBL, Krungthai, Krungsri, TTB, GSB)
+5. sender (Sender Name if available)
+6. receiver (Receiver Name if available)
+7. receiverAccount (Receiver PromptPay phone number or bank account number as shown on slip, keeping mask characters such as xxx-xxx-1234 or xxx-x-x1234-x)
+8. refNumber (Reference Number / Transaction ID)
+
+Return ONLY a raw JSON object (no markdown code block) with this structure:
+{
+  "isSlip": boolean,
+  "amount": number | null,
+  "date": "YYYY-MM-DD" | null,
+  "time": "HH:MM" | null,
+  "bank": string | null,
+  "sender": string | null,
+  "receiver": string | null,
+  "receiverAccount": string | null,
+  "refNumber": string | null,
+  "confidence": "high" | "medium" | "low"
+}`;
+
 export async function analyzePaymentSlip(imageBuffer: Buffer): Promise<SlipAnalysisResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
   if (!apiKey) {
     console.error("Gemini Vision Error: GEMINI_API_KEY is not configured.");
-    return { isSlip: false, amount: 0, date: "", time: "", confidence: "low" };
+    return {
+      isSlip: false,
+      amount: null,
+      date: "",
+      time: "",
+      confidence: "low",
+      readFailed: true,
+      rawError: "ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือ SlipOK สำหรับอ่านสลิปอัตโนมัติ",
+    };
   }
 
   try {
@@ -56,33 +93,6 @@ export async function analyzePaymentSlip(imageBuffer: Buffer): Promise<SlipAnaly
     const mimeType = detectImageMimeType(imageBuffer);
     const imageBase64 = imageBuffer.toString("base64");
     const modelCandidates = resolveGeminiModelCandidates(process.env.GEMINI_MODEL);
-
-    const prompt = `
-Analyze this image. Is it a Thai bank payment slip / transfer receipt?
-If yes, extract the following information:
-1. Amount (Thai Baht, numbers only)
-2. Date (YYYY-MM-DD format in Gregorian calendar; convert Buddhist year BE by subtracting 543)
-3. Time (HH:MM format in 24-hour clock)
-4. Bank Name (e.g. KBank, SCB, BBL, Krungthai, Krungsri, TTB, GSB)
-5. Sender Name (if available)
-6. Receiver Name (if available)
-7. Reference Number / Transaction ID
-
-Return ONLY a raw JSON object (no markdown code block) with this structure:
-{
-  "isSlip": boolean,
-  "amount": number,
-  "date": "YYYY-MM-DD",
-  "time": "HH:MM",
-  "bank": "string",
-  "sender": "string",
-  "receiver": "string",
-  "refNumber": "string",
-  "confidence": "high" | "medium" | "low"
-}
-
-If it's NOT a payment slip, set "isSlip" to false.
-`;
 
     let rawText: string | null = null;
     let lastError: unknown = null;
@@ -97,13 +107,8 @@ If it's NOT a payment slip, set "isSlip" to false.
           },
         });
         const result = await model.generateContent([
-          prompt,
-          {
-            inlineData: {
-              data: imageBase64,
-              mimeType,
-            },
-          },
+          SLIP_EXTRACTION_PROMPT,
+          { inlineData: { data: imageBase64, mimeType } },
         ]);
         rawText = result.response.text();
         break;
@@ -123,23 +128,28 @@ If it's NOT a payment slip, set "isSlip" to false.
     const parsed = JSON.parse(extractJsonObjectText(rawText)) as RawSlipAnalysis;
     return {
       isSlip: Boolean(parsed.isSlip),
-      amount: parseAmount(parsed.amount),
+      amount: parseSlipAmount(parsed.amount),
       date: parsed.date || "",
       time: parsed.time || "",
       bank: parsed.bank || undefined,
       sender: parsed.sender || undefined,
       receiver: parsed.receiver || undefined,
+      receiverAccount: parsed.receiverAccount || undefined,
       refNumber: parsed.refNumber || undefined,
       confidence: normalizeConfidence(parsed.confidence),
+      readFailed: false,
+      rawError: parsed.isSlip ? undefined : "ภาพที่อัปโหลดไม่ใช่สลิปการโอนเงินของธนาคาร",
     };
   } catch (error: unknown) {
     console.error("Gemini Vision Error:", error);
     return {
       isSlip: false,
-      amount: 0,
+      amount: null,
       date: "",
       time: "",
       confidence: "low",
+      readFailed: true,
+      rawError: "ระบบ AI อ่านสลิปขัดข้องชั่วคราว จึงส่งให้แอดมินตรวจสอบแทน",
     };
   }
 }

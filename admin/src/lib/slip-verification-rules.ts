@@ -4,22 +4,16 @@ import type {
   SlipEvaluationContext,
   SlipEvaluationResult,
 } from "./slip-verification-types.ts";
+import { evaluateReceiverMatch, normalizeAccountName } from "./slip-receiver-matcher.ts";
 
 export type * from "./slip-verification-types.ts";
+export { normalizeAccountName };
 
-export function normalizeAccountName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/(นาย|นางสาว|นาง|น\.ส\.|mr\.|mrs\.|ms\.)/gi, "")
-    .replace(/[^a-z0-9\u0E00-\u0E7F]/g, "");
-}
+const DEFAULT_SKEW_MINUTES = 5;
 
 export function resolveSlipImageUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
-    return trimmed;
-  }
-  return `/uploads/${trimmed}`;
+  return /^(https?:\/\/|\/)/.test(trimmed) ? trimmed : `/uploads/${trimmed}`;
 }
 
 function formatBaht(value: number): string {
@@ -36,30 +30,74 @@ function parseSlipTimestamp(date: string | null, time: string | null): Date | nu
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function evaluateTimestamp(
+  extracted: ExtractedSlipData,
+  ctx: SlipEvaluationContext
+): { check: SlipCheckItem; failureReason: string | null } {
+  const slipDate = parseSlipTimestamp(extracted.date, extracted.time);
+  if (!slipDate) {
+    const reason = "ไม่สามารถอ่านวันและเวลาทำรายการจากสลิปได้";
+    return { check: { label: "ตรวจสอบเวลาทำรายการ", passed: false, detail: reason }, failureReason: reason };
+  }
+
+  const now = ctx.now ?? new Date();
+  const futureSkew = ctx.futureSkewMinutes ?? DEFAULT_SKEW_MINUTES;
+  const orderSkew = ctx.orderTimeSkewMinutes ?? DEFAULT_SKEW_MINUTES;
+  const timeLimit = ctx.isPreorder ? ctx.slipPreorderTimeLimitMinutes : ctx.slipTimeLimitMinutes;
+  const diffMinutes = Math.round((now.getTime() - slipDate.getTime()) / (1000 * 60));
+
+  if (diffMinutes < -futureSkew) {
+    const reason = `เวลาบนสลิป (${extracted.date} ${extracted.time} น.) ล่วงหน้าเวลาปัจจุบันเกิน ${futureSkew} นาที`;
+    return { check: { label: "ตรวจสอบเวลาทำรายการ", passed: false, detail: reason }, failureReason: reason };
+  }
+  if (ctx.orderCreatedAt) {
+    const minsBeforeOrder = (ctx.orderCreatedAt.getTime() - slipDate.getTime()) / (1000 * 60);
+    if (minsBeforeOrder > orderSkew) {
+      const reason = `เวลาโอน (${extracted.date} ${extracted.time} น.) เกิดก่อนเวลาสั่งซื้อเกิน ${orderSkew} นาที`;
+      return { check: { label: "ตรวจสอบเวลาทำรายการ", passed: false, detail: reason }, failureReason: reason };
+    }
+  }
+  if (diffMinutes > timeLimit) {
+    const reason = `สลิปมีอายุเกินเงื่อนไขเวลาที่กำหนด (${timeLimit} นาที)`;
+    return {
+      check: { label: "ตรวจสอบเวลาทำรายการ", passed: false, detail: `โอนเมื่อ ${extracted.date} ${extracted.time} น. (เกินเงื่อนไข ${timeLimit} นาที)` },
+      failureReason: reason,
+    };
+  }
+  return {
+    check: { label: "ตรวจสอบเวลาทำรายการ", passed: true, detail: `โอนเมื่อ ${extracted.date} ${extracted.time} น. (อยู่ในกรอบเวลาที่กำหนด)` },
+    failureReason: null,
+  };
+}
+
 export function evaluateSlipReading(
   extracted: ExtractedSlipData,
   ctx: SlipEvaluationContext
 ): SlipEvaluationResult {
   const checks: SlipCheckItem[] = [];
-  const hasAmount =
-    typeof extracted.amount === "number" && Number.isFinite(extracted.amount) && extracted.amount > 0;
-  const unreadable =
-    extracted.provider === "NONE" ||
-    !extracted.isSlip ||
-    (!hasAmount && extracted.confidence === "low");
 
-  if (unreadable) {
-    const reason =
-      extracted.rawError?.trim() ||
-      "ภาพอาจไม่ชัด ไม่ใช่รูปสลิปโอนเงิน หรือระบบอ่านข้อมูลอัตโนมัติไม่ได้";
+  if (extracted.readFailed || extracted.provider === "NONE") {
+    const reason = extracted.rawError?.trim() || "ระบบอ่านข้อมูลสลิปอัตโนมัติไม่พร้อมใช้งาน จึงส่งให้แอดมินตรวจสอบแทน";
     checks.push({ label: "การอ่านข้อมูลจากภาพสลิป", passed: false, detail: reason });
     return {
       status: "MANUAL_REVIEW",
       readable: false,
       headline: "รับไฟล์แล้ว แต่อ่านข้อมูลสลิปอัตโนมัติไม่ได้",
       reason,
-      nextStepText:
-        "ระบบได้แนบไฟล์สลิปไว้กับคำสั่งซื้อเรียบร้อยแล้ว คุณสามารถอัปโหลดภาพสลิปที่คมชัดกว่าเดิม หรือรอแอดมินตรวจสอบและออกคิวให้ครับ",
+      nextStepText: "ระบบแนบสลิปไว้กับคำสั่งซื้อเรียบร้อยแล้ว รอแอดมินตรวจสอบและออกคิวให้ครับ (ยังไม่ออกคิวอัตโนมัติ)",
+      checks,
+    };
+  }
+
+  if (!extracted.isSlip) {
+    const reason = extracted.rawError?.trim() || "ภาพที่อัปโหลดไม่ใช่สลิปการโอนเงินของธนาคาร";
+    checks.push({ label: "การอ่านข้อมูลจากภาพสลิป", passed: false, detail: reason });
+    return {
+      status: "MISMATCH",
+      readable: true,
+      headline: "ภาพที่อัปโหลดไม่ใช่สลิปการโอนเงิน",
+      reason,
+      nextStepText: "กรุณาอัปโหลดภาพสลิปโอนเงินฉบับเต็มที่คมชัดใหม่อีกครั้งครับ",
       checks,
     };
   }
@@ -67,24 +105,21 @@ export function evaluateSlipReading(
   checks.push({
     label: "การอ่านข้อมูลจากภาพสลิป",
     passed: true,
-    detail:
-      extracted.provider === "SLIPOK"
-        ? "อ่านและยืนยันข้อมูลผ่าน SlipOK สำเร็จ"
-        : `อ่านข้อมูลผ่าน AI สำเร็จ (ความมั่นใจ: ${extracted.confidence})`,
+    detail: extracted.provider === "SLIPOK"
+      ? "อ่านและยืนยันข้อมูลผ่าน SlipOK สำเร็จ"
+      : `อ่านข้อมูลผ่าน AI สำเร็จ (ความมั่นใจ: ${extracted.confidence})`,
   });
 
-  if (ctx.isDuplicateRef) {
-    const refLabel = extracted.transRef || "-";
-    checks.push({
-      label: "ตรวจสอบสลิปซ้ำ",
-      passed: false,
-      detail: `รหัสอ้างอิง ${refLabel} เคยถูกใช้งานในคำสั่งซื้ออื่นแล้ว`,
-    });
+  if (ctx.isDuplicateRef || ctx.isDuplicateImage) {
+    const reason = ctx.isDuplicateRef
+      ? `พบรหัสอ้างอิงธุรกรรมซ้ำ (${extracted.transRef || "-"}) สลิปนี้เคยถูกใช้กับคำสั่งซื้ออื่นแล้ว`
+      : "พบไฟล์ภาพสลิปซ้ำกับคำสั่งซื้ออื่นที่ใช้งานไปแล้ว";
+    checks.push({ label: "ตรวจสอบสลิปซ้ำ", passed: false, detail: reason });
     return {
       status: "MISMATCH",
       readable: true,
       headline: "สลิปนี้ถูกใช้งานไปแล้ว",
-      reason: `พบรหัสอ้างอิงธุรกรรมซ้ำ (${refLabel}) กรุณาตรวจสอบและแนบสลิปที่ถูกต้องสำหรับคำสั่งซื้อนี้`,
+      reason,
       nextStepText: "กรุณาอัปโหลดภาพสลิปการโอนเงินของออเดอร์นี้ใหม่อีกครั้ง",
       checks,
     };
@@ -93,17 +128,18 @@ export function evaluateSlipReading(
   checks.push({
     label: "ตรวจสอบสลิปซ้ำ",
     passed: true,
-    detail: extracted.transRef ? `รหัสอ้างอิง ${extracted.transRef} ยังไม่เคยถูกใช้งาน` : "ไม่พบข้อมูลซ้ำ",
+    detail: extracted.transRef ? `รหัสอ้างอิง ${extracted.transRef} ยังไม่เคยถูกใช้งาน` : "ไม่พบประวัติการใช้ภาพสลิปซ้ำ",
   });
 
+  const hasAmount = typeof extracted.amount === "number" && Number.isFinite(extracted.amount) && extracted.amount > 0;
   if (!hasAmount || extracted.amount === null) {
-    checks.push({ label: "ตรวจสอบยอดเงิน", passed: null, detail: "อ่านยอดเงินจากสลิปไม่ครบถ้วน" });
+    checks.push({ label: "ตรวจสอบยอดเงิน", passed: false, detail: "อ่านยอดเงินจากสลิปไม่ครบถ้วน" });
     return {
       status: "MANUAL_REVIEW",
       readable: false,
       headline: "รับไฟล์แล้ว แต่ไม่สามารถอ่านยอดเงินในสลิปได้",
       reason: "พบว่าเป็นรูปสลิปแต่ไม่สามารถระบุยอดเงินได้อย่างชัดเจน",
-      nextStepText: "แนบสลิปส่งให้แอดมินตรวจสอบแล้ว หรือคุณสามารถอัปโหลดภาพที่ชัดขึ้นใหม่ได้ครับ",
+      nextStepText: "แนบสลิปส่งให้แอดมินตรวจสอบแล้ว (ยังไม่ออกคิว) หรือคุณสามารถอัปโหลดภาพที่ชัดขึ้นใหม่ได้ครับ",
       checks,
     };
   }
@@ -117,7 +153,6 @@ export function evaluateSlipReading(
       ? `ยอดโอน ${formatBaht(extracted.amount)} ตรงกับยอดสั่งซื้อ ${formatBaht(ctx.orderTotal)}`
       : `ยอดในสลิป ${formatBaht(extracted.amount)} ไม่ตรงกับยอดสั่งซื้อ ${formatBaht(ctx.orderTotal)}`,
   });
-
   if (!amountMatched) {
     return {
       status: "MISMATCH",
@@ -129,60 +164,28 @@ export function evaluateSlipReading(
     };
   }
 
-  let needsManualReviewReason: string | null = null;
-  if (extracted.receiver && ctx.expectedReceiverName) {
-    const slipName = normalizeAccountName(extracted.receiver);
-    const expectedName = normalizeAccountName(ctx.expectedReceiverName);
-    const receiverMatched =
-      slipName.length > 0 &&
-      expectedName.length > 0 &&
-      (slipName.includes(expectedName) || expectedName.includes(slipName));
-    checks.push({
-      label: "ตรวจสอบชื่อบัญชีผู้รับ",
-      passed: receiverMatched,
-      detail: receiverMatched
-        ? `ตรงกับบัญชีร้าน (${extracted.receiver})`
-        : `ในสลิปเป็น "${extracted.receiver}" ต่างจากบัญชีร้าน "${ctx.expectedReceiverName}"`,
-    });
-    if (!receiverMatched) {
-      needsManualReviewReason = `ชื่อบัญชีผู้รับในสลิป (${extracted.receiver}) ไม่ตรงกับชื่อบัญชีร้าน (${ctx.expectedReceiverName})`;
-    }
-  }
+  const manualReasons: string[] = [];
+  const receiverResult = evaluateReceiverMatch(extracted.receiver, extracted.receiverAccount, ctx);
+  checks.push({ label: "ตรวจสอบผู้รับเงิน (ชื่อ/พร้อมเพย์)", passed: receiverResult.passed, detail: receiverResult.detail });
+  if (!receiverResult.passed && receiverResult.failureReason) manualReasons.push(receiverResult.failureReason);
 
-  const slipDate = parseSlipTimestamp(extracted.date, extracted.time);
-  const timeLimit = ctx.isPreorder ? ctx.slipPreorderTimeLimitMinutes : ctx.slipTimeLimitMinutes;
-  if (slipDate) {
-    const now = ctx.now ?? new Date();
-    const diffMinutes = Math.round((now.getTime() - slipDate.getTime()) / (1000 * 60));
-    const withinWindow = diffMinutes <= timeLimit;
-    checks.push({
-      label: "ตรวจสอบเวลาทำรายการ",
-      passed: withinWindow,
-      detail: withinWindow
-        ? `โอนเมื่อ ${extracted.date} ${extracted.time} น. (ภายใน ${timeLimit} นาที)`
-        : `โอนเมื่อ ${extracted.date} ${extracted.time} น. (เกินเงื่อนไข ${timeLimit} นาที)`,
-    });
-    if (!withinWindow && !needsManualReviewReason) {
-      needsManualReviewReason = `สลิปมีอายุเกินเงื่อนไขเวลาที่กำหนด (${timeLimit} นาที)`;
-    }
-  }
+  const timeResult = evaluateTimestamp(extracted, ctx);
+  checks.push(timeResult.check);
+  if (timeResult.failureReason) manualReasons.push(timeResult.failureReason);
 
-  if (extracted.confidence === "low" && !needsManualReviewReason) {
-    needsManualReviewReason = "ระบบอ่านสลิปได้บางส่วนแต่ความมั่นใจต่ำ จึงส่งให้แอดมินยืนยันเพื่อความปลอดภัย";
+  if (extracted.confidence === "low") {
+    manualReasons.push("ระบบอ่านสลิปได้ด้วยความมั่นใจต่ำ จึงส่งให้แอดมินยืนยันเพื่อความปลอดภัย");
   }
-
-  if (needsManualReviewReason) {
+  if (manualReasons.length > 0) {
     return {
       status: "MANUAL_REVIEW",
       readable: true,
-      headline: "รับไฟล์และอ่านสลิปแล้ว — รอแอดมินตรวจสอบ",
-      reason: needsManualReviewReason,
-      nextStepText:
-        "สลิปถูกบันทึกแนบกับออเดอร์เรียบร้อยแล้ว แอดมินจะตรวจสอบและยืนยันคิวให้โดยเร็ว หรือคุณสามารถอัปโหลดภาพใหม่ได้ครับ",
+      headline: "รับสลิปแล้ว — รอแอดมินตรวจสอบ (ยังไม่ออกคิว)",
+      reason: manualReasons[0],
+      nextStepText: "สลิปถูกบันทึกแนบกับออเดอร์เรียบร้อยแล้ว แอดมินจะตรวจสอบและกดยืนยันออกคิวให้โดยเร็วครับ",
       checks,
     };
   }
-
   return {
     status: "APPROVED",
     readable: true,

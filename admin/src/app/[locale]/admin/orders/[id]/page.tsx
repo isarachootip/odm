@@ -2,11 +2,14 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { OrderStatusSelector } from "@/components/admin/OrderStatusSelector";
+import { AdminSlipVerificationCard } from "@/components/admin/AdminSlipVerificationCard";
 import { resolveSlipImageUrl } from "@/lib/slip-verification-rules";
+import { ensureSlipSchema } from "@/lib/ensure-schema";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+    await ensureSlipSchema();
     const { id } = await params;
 
     const order = await prisma.order.findUnique({
@@ -126,6 +129,13 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
                                     unoptimized
                                 />
                             </div>
+                            <AdminSlipVerificationCard
+                                orderId={order.id}
+                                orderStatus={order.status}
+                                orderTotal={Number(order.total)}
+                                verificationStatus={order.slipVerificationStatus}
+                                verificationData={order.slipVerificationData}
+                            />
                         </div>
                     )}
 

@@ -112,7 +112,13 @@ export function SlipVerificationSummary({
             <span className="text-slate-500">ผู้รับโอน: </span>
             <span className="font-medium">{extracted.receiver || "อ่านไม่ได้"}</span>
           </div>
-          <div className="sm:col-span-2">
+          <div>
+            <span className="text-slate-500">บัญชี/พร้อมเพย์ผู้รับ: </span>
+            <span className="font-mono font-medium">
+              {extracted.receiverAccount || "ไม่พบในภาพ"}
+            </span>
+          </div>
+          <div>
             <span className="text-slate-500">รหัสอ้างอิง: </span>
             <span className="font-mono">{extracted.transRef || "ไม่พบในภาพ"}</span>
           </div>

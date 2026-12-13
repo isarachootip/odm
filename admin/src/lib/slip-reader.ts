@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type { ExtractedSlipData } from "@/lib/slip-verification-types";
 import { parseSlipAmount, readSlipWithGeminiVision } from "@/lib/slip-gemini-reader";
 import { detectImageMimeType } from "@/lib/slip-gemini-helpers";
@@ -6,6 +7,13 @@ export interface SlipReaderConfig {
   isSlipokEnabled: boolean;
   slipokBranchId?: string | null;
   slipokApiKey?: string | null;
+}
+
+interface SlipOkParty {
+  displayName?: string;
+  name?: string;
+  proxy?: { type?: string; value?: string };
+  account?: { type?: string; value?: string };
 }
 
 interface SlipOkResponse {
@@ -17,12 +25,16 @@ interface SlipOkResponse {
     transTime?: string;
     sendingBank?: string;
     transRef?: string;
-    sender?: { displayName?: string; name?: string };
-    receiver?: { displayName?: string; name?: string };
+    sender?: SlipOkParty;
+    receiver?: SlipOkParty;
   };
 }
 
 const SLIPOK_API_URL = "https://api.slipok.com/api/line/apikey";
+
+export function computeSlipImageHash(imageBuffer: Buffer): string {
+  return crypto.createHash("sha256").update(imageBuffer).digest("hex");
+}
 
 function normalizeSlipOkDate(rawDate: string | undefined): string | null {
   if (!rawDate) return null;
@@ -31,6 +43,10 @@ function normalizeSlipOkDate(rawDate: string | undefined): string | null {
     return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
   }
   return rawDate;
+}
+
+function extractSlipOkReceiverAccount(receiver: SlipOkParty | undefined): string | null {
+  return receiver?.proxy?.value?.trim() || receiver?.account?.value?.trim() || null;
 }
 
 async function readWithSlipOk(
@@ -67,9 +83,11 @@ async function readWithSlipOk(
           bank: payload.data.sendingBank || null,
           sender: payload.data.sender?.displayName || payload.data.sender?.name || null,
           receiver: payload.data.receiver?.displayName || payload.data.receiver?.name || null,
+          receiverAccount: extractSlipOkReceiverAccount(payload.data.receiver),
           transRef: payload.data.transRef || null,
           confidence: "high",
           provider: "SLIPOK",
+          readFailed: false,
         },
       };
     }
@@ -84,9 +102,11 @@ async function readWithSlipOk(
         bank: null,
         sender: null,
         receiver: null,
+        receiverAccount: null,
         transRef: null,
         confidence: "low",
         provider: "SLIPOK",
+        readFailed: false,
         rawError: payload.message || "SlipOK ไม่สามารถยืนยัน QR บนสลิปได้",
       },
     };
