@@ -4,7 +4,13 @@ import { useState } from "react";
 import { Order, User, OrderItem, Product } from "@prisma/client";
 import { OrderStatusSelector } from "./OrderStatusSelector";
 import { ShipmentDialog } from "./ShipmentDialog";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ArrowUpDown, Download, Printer } from "lucide-react";
+import { OrderDateFilter } from "./OrderDateFilter";
+import {
+    formatBangkokDateKey,
+    isOrderOnDate,
+    resolveEffectiveOrderDate,
+} from "@/lib/order-date-filter";
+import { ChevronLeft, ChevronRight, ArrowUpDown, Download, Printer } from "lucide-react";
 
 type ExtendedOrder = Order & {
     User: User | null;
@@ -44,20 +50,15 @@ const formatOptions = (optionsStr: string | null) => {
 export function OrderManagement({ initialOrders }: Props) {
     const [searchQuery, setSearchQuery] = useState("");
     const [filterStatus, setFilterStatus] = useState<string>("ALL");
-    // Initialize with local date (YYYY-MM-DD) instead of UTC to avoid timezone issues
-    const [selectedDate, setSelectedDate] = useState<string>(() => {
-        const d = new Date();
-        const offset = d.getTimezoneOffset() * 60000;
-        const localDate = new Date(d.getTime() - offset);
-        return localDate.toISOString().split('T')[0];
-    });
+    // Empty string means unselected -> automatically defaults to today (Asia/Bangkok)
+    const [selectedDate, setSelectedDate] = useState<string>("");
     const [currentPage, setCurrentPage] = useState(1);
     const [sortField, setSortField] = useState<"queueNumber" | "customerName" | "deliveryLocation" | "createdAt">("createdAt");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
-    // Calculate date range (15 days back from selected date)
-    const fifteenDaysAgo = new Date(selectedDate);
-    fifteenDaysAgo.setDate(fifteenDaysAgo.getDate() - 15);
+    const now = new Date();
+    const todayDate = formatBangkokDateKey(now);
+    const effectiveDate = resolveEffectiveOrderDate(selectedDate, now);
 
     // Filter Logic
     const filteredOrders = initialOrders.filter(order => {
@@ -74,39 +75,8 @@ export function OrderManagement({ initialOrders }: Props) {
         // Status Filter
         if (filterStatus !== "ALL" && order.status !== filterStatus) return false;
 
-        // Date Range Filter (last 15 days from selected date)
-        const orderDate = new Date(order.createdAt);
-
-        // Create boundaries in local time
-        const selectedEnd = new Date(selectedDate);
-        selectedEnd.setHours(23, 59, 59, 999); // End of selected day (Local)
-
-        // Adjust selected to ensure it covers the full day in local time when created from YYYY-MM-DD
-        // If YYYY-MM-DD is parsed as UTC, we need to adjust
-        // But better is to just compare dates ignoring time if possible, or use consistent timestamps.
-
-        // Let's use simple string comparison on local date strings for reliability
-        const orderDateStr = orderDate.toLocaleDateString('en-CA'); // YYYY-MM-DD local
-        const selectedDateObj = new Date(selectedDate);
-
-        // Check if order date is within [selectedDate - 15 days, selectedDate]
-        // We can just compare timestamps of "start of day"
-
-        const orderTime = new Date(orderDateStr).getTime();
-        const selectedTime = new Date(selectedDate).getTime();
-        const fifteenDaysTime = fifteenDaysAgo.getTime();
-
-        // Allow if orderDate <= selectedDate AND orderDate >= fifteenDaysAgo
-        // Using string comparison for "same day" logic is easier
-        if (orderDateStr > selectedDate) return false;
-
-        // 15 days ago calculation might be tricky with strings, so fallback to timestamp logic
-        // Re-calculate borders
-        const daysDiff = (selectedTime - orderTime) / (1000 * 60 * 60 * 24);
-
-        if (daysDiff < 0 || daysDiff > 15) return false;
-
-        return true;
+        // Single-Day Date Filter (selected date, or today when unselected)
+        return isOrderOnDate(order.createdAt, effectiveDate, now);
     });
 
     // Sort Logic
@@ -365,44 +335,19 @@ export function OrderManagement({ initialOrders }: Props) {
         }).catch(err => console.error('Failed to record print:', err));
     };
 
-    // Dates for dropdown (last 15 days)
-    const dateOptions = [];
-    for (let i = 0; i <= 15; i++) {
-        const date = new Date();
-        date.setDate(date.getDate() - i);
-        dateOptions.push(date.toISOString().split('T')[0]);
-    }
-
     return (
         <div className="space-y-6 bg-yellow-50 min-h-screen p-6">
 
             {/* Header / Filters */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    {/* Date Picker */}
-                    <div className="flex items-center gap-2 border rounded-md px-3 py-2 bg-white w-fit">
-                        <CalendarIcon size={16} className="text-gray-500" />
-                        <select
-                            className="text-sm text-gray-700 outline-none cursor-pointer bg-transparent"
-                            value={selectedDate}
-                            onChange={(e) => {
-                                setSelectedDate(e.target.value);
-                                setCurrentPage(1);
-                            }}
-                        >
-                            {dateOptions.map(date => (
-                                <option key={date} value={date}>
-                                    {new Date(date).toLocaleDateString('th-TH', {
-                                        day: '2-digit',
-                                        month: 'short',
-                                        year: 'numeric'
-                                    })}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1">Showing: Last 15 days from selected date</p>
-                </div>
+                <OrderDateFilter
+                    effectiveDate={effectiveDate}
+                    todayDate={todayDate}
+                    onChange={(nextDate) => {
+                        setSelectedDate(nextDate);
+                        setCurrentPage(1);
+                    }}
+                />
 
                 <div className="flex flex-col md:flex-row items-center gap-2">
                     {/* Search Input */}
@@ -463,7 +408,7 @@ export function OrderManagement({ initialOrders }: Props) {
                             const url = URL.createObjectURL(blob);
                             const link = document.createElement("a");
                             link.setAttribute("href", url);
-                            link.setAttribute("download", `orders_export_${new Date().toISOString().slice(0, 10)}.csv`);
+                            link.setAttribute("download", `orders_export_${effectiveDate}.csv`);
                             document.body.appendChild(link);
                             link.click();
                             document.body.removeChild(link);
@@ -529,7 +474,7 @@ export function OrderManagement({ initialOrders }: Props) {
                         <tbody className="divide-y divide-gray-100">
                             {paginatedOrders.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center text-gray-400">
+                                    <td colSpan={10} className="px-6 py-12 text-center text-gray-400">
                                         No orders found.
                                     </td>
                                 </tr>
