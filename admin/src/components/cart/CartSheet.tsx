@@ -1,6 +1,7 @@
 "use client";
 
 import { useCart } from "@/context/CartContext";
+import { useShopStatus } from "@/context/ShopStatusContext";
 import { Button } from "@/components/ui/button";
 import { X, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import Image from "next/image";
@@ -10,6 +11,7 @@ import { useEffect } from "react";
 
 export function CartSheet() {
     const { isCartOpen, toggleCart, items, removeItem, updateQuantity, cartTotal } = useCart();
+    const { availability } = useShopStatus();
 
     // Prevent body scroll when cart is open
     useEffect(() => {
@@ -166,10 +168,22 @@ export function CartSheet() {
                                 <p className="text-xs text-muted-foreground">
                                     Shipping and taxes calculated at checkout.
                                 </p>
+                                {!availability.canOrder && (
+                                    <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 whitespace-pre-line">
+                                        <p className="font-semibold">{availability.title}</p>
+                                        {availability.message && <p className="mt-0.5">{availability.message}</p>}
+                                    </div>
+                                )}
                                 <div className="grid gap-2">
-                                    <Button className="w-full text-lg" size="lg" onClick={toggleCart}>
-                                        <Link href="/checkout" className="w-full h-full flex items-center justify-center">Checkout</Link>
-                                    </Button>
+                                    {availability.canOrder ? (
+                                        <Button className="w-full text-lg" size="lg" onClick={toggleCart}>
+                                            <Link href="/checkout" className="w-full h-full flex items-center justify-center">Checkout</Link>
+                                        </Button>
+                                    ) : (
+                                        <Button className="w-full text-base" size="lg" disabled>
+                                            {availability.title || "งดรับออเดอร์ชั่วคราว"}
+                                        </Button>
+                                    )}
                                     <Button variant="outline" className="w-full" onClick={toggleCart}>
                                         <Link href="/products" className="w-full h-full flex items-center justify-center">Continue Shopping</Link>
                                     </Button>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
 import { getShopConfigForBranch } from "../../../../lib/shop-config";
+import { evaluateShopOrderAvailability } from "../../../../lib/shop-availability";
 import { buildDeliveryQuickReplyItems } from "../../../../lib/delivery-options";
 import * as line from "@line/bot-sdk";
 
@@ -23,6 +24,16 @@ export async function POST(req: Request) {
 
         if (!session) {
             return NextResponse.json({ error: "ไม่พบตะกร้าสินค้า กรุณากลับไปเริ่มสร้างรายการใหม่" }, { status: 404 });
+        }
+
+        // 1.5 Check shop schedule / busy mode before proceeding
+        const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
+        const shopAvailability = evaluateShopOrderAvailability(shopConfig);
+        if (!shopAvailability.canOrder) {
+            return NextResponse.json(
+                { error: shopAvailability.message || "ขออภัย ขณะนี้ร้านปิดรับออเดอร์ชั่วคราว" },
+                { status: 403 }
+            );
         }
 
         // 2. Save / Update CustomerProfile in DB
@@ -85,7 +96,6 @@ export async function POST(req: Request) {
         });
 
         // 5. Send Quick Reply to user (respecting per-branch ShopConfig)
-        const shopConfig = await getShopConfigForBranch({ branchCode: session.branchCode });
         const quickReplyItems = buildDeliveryQuickReplyItems(shopConfig);
 
         try {

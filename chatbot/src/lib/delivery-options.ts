@@ -17,13 +17,19 @@ export interface LineQuickReplyMessageItem {
 
 export function pickBranchShopConfig<T extends { branchId: string | null }>(
   configs: readonly T[],
-  targetBranchId: string | null
+  targetBranchId: string | null,
+  fallbackBranchId: string | null = null
 ): T | null {
   if (configs.length === 0) return null;
 
   if (targetBranchId) {
     const branchMatch = configs.find((c) => c.branchId === targetBranchId);
     if (branchMatch) return branchMatch;
+  }
+
+  if (fallbackBranchId) {
+    const defaultBranchMatch = configs.find((c) => c.branchId === fallbackBranchId);
+    if (defaultBranchMatch) return defaultBranchMatch;
   }
 
   return configs.find((c) => c.branchId === null) ?? configs[0] ?? null;

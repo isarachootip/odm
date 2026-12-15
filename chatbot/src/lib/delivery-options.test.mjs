@@ -14,7 +14,11 @@ describe("pickBranchShopConfig", () => {
     assert.equal(pickBranchShopConfig([globalCfg, hqCfg], "branch_hq")?.id, "hq1");
   });
 
-  it("falls back to global when branch has no override", () => {
+  it("falls back to default HQ branch before global when branch has no override", () => {
+    assert.equal(pickBranchShopConfig([globalCfg, hqCfg], "branch_bkm", "branch_hq")?.id, "hq1");
+  });
+
+  it("falls back to global when no fallback branch override exists", () => {
     assert.equal(pickBranchShopConfig([globalCfg, hqCfg], "branch_bkm")?.id, "g1");
   });
 

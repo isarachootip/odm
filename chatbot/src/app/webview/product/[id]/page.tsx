@@ -8,6 +8,8 @@ import {
   getPromotionForLine,
   listActiveBranchCampaigns,
 } from "../../../../lib/promotion-service";
+import { getShopConfigForBranch } from "../../../../lib/shop-config";
+import { evaluateShopOrderAvailability } from "../../../../lib/shop-availability";
 import ProductForm from "../../../../components/webview/ProductForm";
 import { notFound } from "next/navigation";
 
@@ -27,7 +29,28 @@ export default async function ProductPage(props: PageProps) {
     "HQ";
   const promotionId = searchParams.promotionId || undefined;
 
-  const availability = await checkProductAvailabilityByBranchCode(id, branchCode);
+  const [shopConfig, availability] = await Promise.all([
+    getShopConfigForBranch({ branchCode }),
+    checkProductAvailabilityByBranchCode(id, branchCode),
+  ]);
+
+  const shopAvailability = evaluateShopOrderAvailability(shopConfig);
+  if (!shopAvailability.canOrder) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
+        <div className="max-w-md w-full rounded-2xl bg-white border border-red-200 p-6 text-center shadow-sm space-y-3">
+          <div className="text-3xl">{shopAvailability.reason === "BUSY" ? "⏳" : "😴"}</div>
+          <h1 className="text-lg font-bold text-gray-900">
+            {shopAvailability.title || "ขออภัย ขณะนี้ร้านปิดรับออเดอร์ชั่วคราว"}
+          </h1>
+          <p className="text-sm text-gray-600 whitespace-pre-line">
+            {shopAvailability.message}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!availability.exists) {
     notFound();
   }

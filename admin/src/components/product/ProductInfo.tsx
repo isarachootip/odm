@@ -7,6 +7,7 @@ import { Product } from "@/types";
 import { cn } from "@/lib/utils";
 
 import { useCart } from "@/context/CartContext";
+import { useShopStatus } from "@/context/ShopStatusContext";
 import { PromotionPriceBadge } from "./PromotionPriceBadge";
 
 interface ProductInfoProps {
@@ -15,6 +16,7 @@ interface ProductInfoProps {
 
 export function ProductInfo({ product }: ProductInfoProps) {
     const { addItem } = useCart();
+    const { availability } = useShopStatus();
     const [quantity, setQuantity] = useState(1);
 
     // Dynamic Options State
@@ -91,6 +93,9 @@ export function ProductInfo({ product }: ProductInfoProps) {
     });
 
     const handleAddToCart = () => {
+        if (!availability.canOrder) {
+            return;
+        }
         if (!isReadyToAddToCart) {
             alert("Please select all required options.");
             return;
@@ -277,10 +282,14 @@ export function ProductInfo({ product }: ProductInfoProps) {
                     className="h-12 flex-1 gap-2 text-base bg-black hover:bg-zinc-800 text-white shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                     size="lg"
                     onClick={handleAddToCart}
-                    disabled={!isReadyToAddToCart}
+                    disabled={!availability.canOrder || !isReadyToAddToCart}
                 >
                     <ShoppingCart className="h-5 w-5" />
-                    {isReadyToAddToCart ? `Add to Cart - ฿${(finalPricePerItem * quantity).toLocaleString()}` : 'Select Options'}
+                    {!availability.canOrder
+                        ? availability.title || "งดรับออเดอร์ชั่วคราว"
+                        : isReadyToAddToCart
+                          ? `Add to Cart - ฿${(finalPricePerItem * quantity).toLocaleString()}`
+                          : "Select Options"}
                 </Button>
 
                 {/* Wishlist */}

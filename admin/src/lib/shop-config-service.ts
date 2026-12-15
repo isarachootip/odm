@@ -109,14 +109,21 @@ export async function getEffectiveShopConfig(options?: {
   await ensureFulfillmentSchema();
 
   let targetBranchId = normalizeBranchId(options?.branchId);
+  const explicitGlobalRequest =
+    options?.branchId !== undefined &&
+    targetBranchId === null &&
+    !options?.branchCode &&
+    !options?.useStorefrontDefault;
+  const defaultBranchId = explicitGlobalRequest ? null : await resolveDefaultStorefrontBranchId();
+
   if (!targetBranchId && options?.branchCode) {
     const branch = await prisma.branch.findUnique({
       where: { code: options.branchCode.trim().toUpperCase() },
       select: { id: true },
     });
     targetBranchId = branch?.id ?? null;
-  } else if (!targetBranchId && options?.useStorefrontDefault) {
-    targetBranchId = await resolveDefaultStorefrontBranchId();
+  } else if (!targetBranchId && !explicitGlobalRequest) {
+    targetBranchId = defaultBranchId;
   }
 
   const allConfigs = await prisma.shopConfig.findMany({
@@ -124,15 +131,21 @@ export async function getEffectiveShopConfig(options?: {
   });
 
   if (allConfigs.length === 0) {
-    const created = await prisma.shopConfig.create({ data: { branchId: null } });
+    const created = await prisma.shopConfig.create({
+      data: { branchId: defaultBranchId ?? null },
+    });
     return {
       config: serializeShopConfig(created),
-      isCustomOverride: false,
+      isCustomOverride: Boolean(defaultBranchId),
       resolvedBranchId: targetBranchId,
     };
   }
 
-  const { config, isCustomOverride } = selectEffectiveShopConfig(allConfigs, targetBranchId);
+  const { config, isCustomOverride } = selectEffectiveShopConfig(
+    allConfigs,
+    targetBranchId,
+    defaultBranchId
+  );
   return {
     config: serializeShopConfig(config),
     isCustomOverride,

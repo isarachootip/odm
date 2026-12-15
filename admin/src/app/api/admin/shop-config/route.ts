@@ -7,6 +7,8 @@ import {
   upsertBranchShopConfig,
 } from "@/lib/shop-config-service";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const session = await auth();

@@ -46,7 +46,8 @@ export function normalizeBranchId(value: unknown): string | null {
 
 export function selectEffectiveShopConfig<T extends { branchId: string | null }>(
   configs: readonly T[],
-  targetBranchId: string | null
+  targetBranchId: string | null,
+  fallbackBranchId: string | null = null
 ): EffectiveConfigSelection<T> {
   if (configs.length === 0) {
     return { config: null, isCustomOverride: false };
@@ -56,6 +57,13 @@ export function selectEffectiveShopConfig<T extends { branchId: string | null }>
     const branchMatch = configs.find((c) => c.branchId === targetBranchId);
     if (branchMatch) {
       return { config: branchMatch, isCustomOverride: true };
+    }
+
+    if (fallbackBranchId && fallbackBranchId !== targetBranchId) {
+      const defaultBranchMatch = configs.find((c) => c.branchId === fallbackBranchId);
+      if (defaultBranchMatch) {
+        return { config: defaultBranchMatch, isCustomOverride: false };
+      }
     }
   }
 

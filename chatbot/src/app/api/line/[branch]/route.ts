@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/branch-catalog-visibility";
 import { getProductBranchAvailability } from "../../../../lib/branch-catalog-service";
 import { getShopConfigForBranch } from "../../../../lib/shop-config";
+import { evaluateShopOrderAvailability } from "../../../../lib/shop-availability";
 import { handleCheckoutFlow, startCheckout, handlePaymentSlip, handleOrderCompletion, handleOrderCancellation } from "../../../../lib/checkout-handler";
 import { handleRegistrationFlow } from "../../../../lib/registration-handler";
 import {
@@ -156,46 +157,12 @@ export async function POST(req: Request, props: { params: Promise<{ branch: stri
                 const isPaying = currentSession?.state === "AWAITING_PAYMENT";
 
                 if (shopConfig && !isPaying) {
-                    // 1. SCHEDULE CHECK
-                    if (shopConfig.isScheduleEnabled && shopConfig.openTime && shopConfig.closeTime) {
-                        // Convert current time to Bangkok Time
-                        const now = new Date();
-                        const bangkokTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Bangkok" }));
-                        const currentMinutes = bangkokTime.getHours() * 60 + bangkokTime.getMinutes();
-
-                        const [openH, openM] = shopConfig.openTime.split(":").map(Number);
-                        const openMinutes = openH * 60 + openM;
-
-                        const [closeH, closeM] = shopConfig.closeTime.split(":").map(Number);
-                        const closeMinutes = closeH * 60 + closeM;
-
-                        // Not Open Yet
-                        if (currentMinutes < openMinutes) {
-                            console.log(`Shop Schedule: Not Open Yet (Current: ${currentMinutes}, Open: ${openMinutes})`);
-                            await client.replyMessage({
-                                replyToken,
-                                messages: [{ type: "text", text: `🥱 ร้านยังไม่เปิดครับ\n\n⏰ เปิดรับออเดอร์เวลา ${shopConfig.openTime} น. ครับ\n(ขออภัยในความไม่สะดวก)` }]
-                            });
-                            continue;
-                        }
-
-                        // Closed Already
-                        if (currentMinutes >= closeMinutes) {
-                            console.log(`Shop Schedule: Closed (Current: ${currentMinutes}, Close: ${closeMinutes})`);
-                            await client.replyMessage({
-                                replyToken,
-                                messages: [{ type: "text", text: `😴 ร้านปิดรับออเดอร์แล้วครับ\n\n⏰ เวลาทำการ ${shopConfig.openTime} - ${shopConfig.closeTime} น.\n(เจอกันใหม่พรุ่งนี้นะครับ 👋)` }]
-                            });
-                            continue;
-                        }
-                    }
-
-                    // 2. BUSY MODE CHECK
-                    if (shopConfig.isBusyMode) {
-                        console.log("Busy Mode Active. Blocking interaction.");
+                    const shopAvailability = evaluateShopOrderAvailability(shopConfig);
+                    if (!shopAvailability.canOrder && shopAvailability.message) {
+                        console.log(`Shop Blocked (${shopAvailability.reason}). Blocking interaction.`);
                         await client.replyMessage({
                             replyToken,
-                            messages: [{ type: "text", text: shopConfig.busyMessage || "ขออภัย ขณะนี้ร้านมีออเดอร์จำนวนมาก ของดรับออเดอร์ออนไลน์ชั่วคราวครับ" }]
+                            messages: [{ type: "text", text: shopAvailability.message }]
                         });
                         continue;
                     }

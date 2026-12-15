@@ -10,6 +10,8 @@ import {
     getPromotionForLine,
     listActiveBranchCampaigns,
 } from "../../../../lib/promotion-service";
+import { getShopConfigForBranch } from "../../../../lib/shop-config";
+import { evaluateShopOrderAvailability } from "../../../../lib/shop-availability";
 
 export async function POST(req: Request) {
     try {
@@ -47,8 +49,17 @@ export async function POST(req: Request) {
             }
         }
 
-        // 2. Check Branch Availability & Fetch Product
+        // 2. Check Shop Open/Busy Status & Branch Product Availability
         const effectiveBranchCode = normalizedBranchCode || session.branchCode || defaultBranchCode;
+        const shopConfig = await getShopConfigForBranch({ branchCode: effectiveBranchCode });
+        const shopAvailability = evaluateShopOrderAvailability(shopConfig);
+        if (!shopAvailability.canOrder) {
+            return NextResponse.json(
+                { error: shopAvailability.message || "ขออภัย ขณะนี้ร้านปิดรับออเดอร์ชั่วคราว" },
+                { status: 403 }
+            );
+        }
+
         const availability = await checkProductAvailabilityByBranchCode(
             productId,
             effectiveBranchCode

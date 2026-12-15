@@ -30,7 +30,13 @@ describe("selectEffectiveShopConfig", () => {
     assert.equal(result.isCustomOverride, true);
   });
 
-  it("falls back to global config when branch has no override", () => {
+  it("falls back to default branch (HQ) before global when branch has no override", () => {
+    const result = selectEffectiveShopConfig([globalCfg, hqCfg], "br_vidwa", "br_hq");
+    assert.equal(result.config?.id, "cfg_hq");
+    assert.equal(result.isCustomOverride, false);
+  });
+
+  it("falls back to global config when neither branch nor fallback branch has override", () => {
     const result = selectEffectiveShopConfig([globalCfg, hqCfg], "br_vidwa");
     assert.equal(result.config?.id, "cfg_global");
     assert.equal(result.isCustomOverride, false);

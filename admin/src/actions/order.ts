@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveCampaignProductPricing } from "@/lib/campaign-pricing";
 import { getEffectiveShopConfig, resolveDefaultStorefrontBranch } from "@/lib/shop-config-service";
+import { evaluateShopOrderAvailability } from "@/lib/shop-availability";
 import {
     buildOrderNumberPrefix,
     computeNextOrderNumber,
@@ -176,8 +177,15 @@ export async function createOrder(items: CartItemInput[], shipping: ShippingInpu
             });
         }
 
-        // Fetch ShopConfig for storefront default branch (e.g. HQ -> fallback Global)
+        // Fetch ShopConfig for storefront default branch (HQ -> fallback Global)
         const { config: shopConfig } = await getEffectiveShopConfig({ useStorefrontDefault: true });
+
+        const availability = evaluateShopOrderAvailability(shopConfig);
+        if (!availability.canOrder) {
+            return {
+                error: availability.message || "ขออภัย ขณะนี้ร้านปิดรับออเดอร์ชั่วคราว",
+            };
+        }
 
         if (shipping.deliveryType === "DINE_IN" && shopConfig && !shopConfig.isDineInEnabled) {
             return { error: "ขออภัย ทางร้านปิดให้บริการทานที่ร้านชั่วคราว" };

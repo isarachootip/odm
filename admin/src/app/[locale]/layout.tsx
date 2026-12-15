@@ -21,7 +21,9 @@ export const metadata: Metadata = {
 
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { ShopStatusBanner } from "@/components/layout/ShopStatusBanner";
 import { CartProvider } from "@/context/CartContext";
+import { ShopStatusProvider } from "@/context/ShopStatusContext";
 import { CartSheet } from "@/components/cart/CartSheet";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { Toaster } from "@/components/ui/sonner";
@@ -47,17 +49,20 @@ export default async function RootLayout({
       >
         <NextIntlClientProvider messages={messages}>
         <AuthProvider>
-          <CartProvider>
-            <Navbar logoUrl={shopConfig?.logoUrl} />
-            <main className="flex-1 pb-16 md:pb-0">
-              {children}
-            </main>
-            <Footer />
-            <CartSheet />
-            <MobileBottomNav />
-            <Toaster />
-            <FloatingLineButton />
-          </CartProvider>
+          <ShopStatusProvider initialConfig={shopConfig}>
+            <CartProvider>
+              <Navbar logoUrl={shopConfig?.logoUrl} />
+              <ShopStatusBanner />
+              <main className="flex-1 pb-16 md:pb-0">
+                {children}
+              </main>
+              <Footer />
+              <CartSheet />
+              <MobileBottomNav />
+              <Toaster />
+              <FloatingLineButton />
+            </CartProvider>
+          </ShopStatusProvider>
         </AuthProvider>
         </NextIntlClientProvider>
       </body>

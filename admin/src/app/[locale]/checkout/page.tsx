@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 
 import { createOrder } from "@/actions/order";
 import { getAvailableTables } from "@/actions/reservation";
+import { useShopStatus } from "@/context/ShopStatusContext";
+import { evaluateShopOrderAvailability } from "@/lib/shop-availability";
 import { DiningTable } from "@prisma/client";
 
 export default function CheckoutPage() {
@@ -18,10 +20,15 @@ export default function CheckoutPage() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [shopConfig, setShopConfig] = useState<any>(null);
+    const { availability: globalAvailability } = useShopStatus();
     const [deliveryType, setDeliveryType] = useState<"PICKUP" | "TAKEAWAY" | "DELIVERY" | "DINE_IN">("PICKUP");
 
+    const shopAvailability = shopConfig
+        ? evaluateShopOrderAvailability(shopConfig)
+        : globalAvailability;
+
     useEffect(() => {
-        fetch('/api/admin/shop-config')
+        fetch('/api/admin/shop-config', { cache: 'no-store' })
             .then(res => res.json())
             .then(data => {
                 if (data && !data.error) {
@@ -129,6 +136,10 @@ export default function CheckoutPage() {
 
     const handlePlaceOrder = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (!shopAvailability.canOrder) {
+            setError(shopAvailability.message || "ขออภัย ขณะนี้ร้านปิดรับออเดอร์ชั่วคราว");
+            return;
+        }
         setIsProcessing(true);
         setError(null);
 
@@ -487,6 +498,13 @@ export default function CheckoutPage() {
                             <span>฿{total.toLocaleString()}</span>
                         </div>
 
+                        {!shopAvailability.canOrder && (
+                             <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-800 text-xs whitespace-pre-line text-center">
+                                 <p className="font-bold">{shopAvailability.title}</p>
+                                 {shopAvailability.message && <p className="mt-1">{shopAvailability.message}</p>}
+                             </div>
+                         )}
+
                         {error && (
                              <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-semibold text-center animate-shake">
                                  ⚠️ {error}
@@ -498,9 +516,13 @@ export default function CheckoutPage() {
                              form="checkout-form"
                              className="w-full mt-6 text-lg h-12"
                              size="lg"
-                             disabled={isProcessing || (hasPreorderItems && !isPreorderDateValid())}
+                             disabled={isProcessing || !shopAvailability.canOrder || (hasPreorderItems && !isPreorderDateValid())}
                          >
-                             {isProcessing ? "Processing..." : "Place Order"}
+                             {!shopAvailability.canOrder
+                                 ? shopAvailability.title || "งดรับออเดอร์ชั่วคราว"
+                                 : isProcessing
+                                   ? "Processing..."
+                                   : "Place Order"}
                          </Button>
 
                         <p className="mt-4 text-center text-xs text-muted-foreground">

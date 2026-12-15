@@ -4,6 +4,7 @@ import { useState, useTransition, useRef } from 'react';
 import Image from 'next/image';
 import { Utensils, ShoppingBag, Truck, Calendar, Store, Clock, AlertCircle } from 'lucide-react';
 import ShopConfigBranchBar from '@/components/admin/ShopConfigBranchBar';
+import TimeSelect24h from '@/components/admin/TimeSelect24h';
 import type { BranchSummary, SerializedShopConfig } from '@/lib/shop-config-service';
 import type { PackagingFeeType, RiderDispatchMode } from '@/lib/shop-config-normalizer';
 
@@ -11,16 +12,20 @@ interface ShopConfigProps {
     initialConfig: SerializedShopConfig;
     branches: BranchSummary[];
     initialOverrideBranchIds: string[];
+    initialSelectedBranchId: string | null;
+    initialIsCustomOverride: boolean;
 }
 
 export default function ShopConfigClient({
     initialConfig,
     branches,
     initialOverrideBranchIds,
+    initialSelectedBranchId,
+    initialIsCustomOverride,
 }: ShopConfigProps) {
-    const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+    const [selectedBranchId, setSelectedBranchId] = useState<string | null>(initialSelectedBranchId);
     const [overrideBranchIds, setOverrideBranchIds] = useState<string[]>(initialOverrideBranchIds);
-    const [isCustomOverride, setIsCustomOverride] = useState<boolean>(false);
+    const [isCustomOverride, setIsCustomOverride] = useState<boolean>(initialIsCustomOverride);
     const [isLoadingBranch, setIsLoadingBranch] = useState<boolean>(false);
     const [isBusyMode, setIsBusyMode] = useState(initialConfig.isBusyMode);
     const [busyMessage, setBusyMessage] = useState(initialConfig.busyMessage || "ขออภัย ขณะนี้ร้านมีออเดอร์จำนวนมาก ของดรับออเดอร์ออนไลน์ชั่วคราวครับ");
@@ -307,21 +312,21 @@ export default function ShopConfigClient({
                         </div>
                         <div className={`grid grid-cols-2 gap-3 transition-opacity ${isScheduleEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
                             <div>
-                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาเปิด</label>
-                                <input
-                                    type="time"
+                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาเปิด (24 ชม.)</label>
+                                <TimeSelect24h
                                     value={openTime}
-                                    onChange={(e) => setOpenTime(e.target.value)}
-                                    className="w-full p-2 text-sm border border-gray-300 rounded-md bg-white"
+                                    onChange={setOpenTime}
+                                    disabled={!isScheduleEnabled}
+                                    ariaLabel="เวลาเปิดร้าน"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาปิด</label>
-                                <input
-                                    type="time"
+                                <label className="block text-xs font-medium text-gray-600 mb-1">เวลาปิด (24 ชม.)</label>
+                                <TimeSelect24h
                                     value={closeTime}
-                                    onChange={(e) => setCloseTime(e.target.value)}
-                                    className="w-full p-2 text-sm border border-gray-300 rounded-md bg-white"
+                                    onChange={setCloseTime}
+                                    disabled={!isScheduleEnabled}
+                                    ariaLabel="เวลาปิดร้าน"
                                 />
                             </div>
                         </div>

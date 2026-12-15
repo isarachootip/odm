@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "../../../lib/db";
 import { GET as branchGet, POST as branchPost } from "./[branch]/route";
 
-const PREFERRED_BRANCH_CODES = ["JHOUSE", "ODM", "VIDWA"];
+const PREFERRED_BRANCH_CODES = ["HQ", "JHOUSE", "ODM", "VIDWA"];
 
 async function resolveDefaultBranchCode(): Promise<string | null> {
   const envBranch = process.env.DEFAULT_BRANCH_CODE?.trim().toUpperCase();

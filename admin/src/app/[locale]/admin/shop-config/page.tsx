@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import {
   getEffectiveShopConfig,
   listShopConfigBranches,
+  resolveDefaultStorefrontBranch,
 } from "@/lib/shop-config-service";
 import ShopConfigClient from "@/components/admin/ShopConfigClient";
 
@@ -11,18 +12,25 @@ export default async function ShopConfigPage() {
     return <div>Unauthorized</div>;
   }
 
-  const [{ branches, overrideBranchIds }, globalResult] = await Promise.all([
+  const [{ branches, overrideBranchIds }, defaultBranch] = await Promise.all([
     listShopConfigBranches(),
-    getEffectiveShopConfig({ branchId: null }),
+    resolveDefaultStorefrontBranch(),
   ]);
+
+  const initialBranchId = defaultBranch?.id ?? null;
+  const initialResult = await getEffectiveShopConfig(
+    initialBranchId ? { branchId: initialBranchId } : { branchId: null }
+  );
 
   return (
     <div className="p-8">
       <h1 className="text-2xl font-bold mb-6">ตั้งค่าร้านค้า (Shop Configuration)</h1>
       <ShopConfigClient
-        initialConfig={globalResult.config}
+        initialConfig={initialResult.config}
         branches={branches}
         initialOverrideBranchIds={overrideBranchIds}
+        initialSelectedBranchId={initialBranchId}
+        initialIsCustomOverride={initialResult.isCustomOverride}
       />
     </div>
   );
