@@ -1,41 +1,47 @@
 import { auth } from "@/auth";
 import { CustomersClient } from "@/components/admin/CustomersClient";
-import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
-
-import { prisma as db } from "@/lib/prisma";
+import type { AdminCustomerItem } from "@/lib/customer-list-helpers";
 import { ensureFulfillmentSchema } from "@/lib/ensure-schema";
+import { prisma as db } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export default async function CustomersPage() {
-    const session = await auth();
-    if (session?.user?.role !== "ADMIN") return <div className="p-8">Unauthorized</div>;
+  const session = await auth();
+  if (session?.user?.role !== "ADMIN") {
+    return <div className="p-8">Unauthorized</div>;
+  }
 
-    await ensureFulfillmentSchema();
+  await ensureFulfillmentSchema();
 
-    const customers = await db.customerProfile.findMany({
-        include: {
-            _count: {
-                select: { Orders: true } // Only count orders
-            },
-            Orders: {
-                select: { total: true } // Only need totals for calculation
-            }
-        },
-        orderBy: {
-            createdAt: 'desc'
-        }
-    });
+  const customers = await db.customerProfile.findMany({
+    include: {
+      _count: {
+        select: { Orders: true },
+      },
+      Orders: {
+        select: { total: true },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
 
-    // Transform data for client component and parse to JSON to serialize Date objects
-    const formattedCustomers = JSON.parse(JSON.stringify(customers.map(customer => ({
-        ...customer,
-        _count: {
-            Order: customer._count.Orders
-        },
-        totalSpent: customer.Orders.reduce((sum: number, order: any) => sum + Number(order.total), 0)
-    }))));
+  const formattedCustomers: AdminCustomerItem[] = customers.map((customer) => ({
+    id: customer.id,
+    lineUserId: customer.lineUserId,
+    nickname: customer.nickname,
+    phone: customer.phone,
+    department: customer.department,
+    createdAt: customer.createdAt.toISOString(),
+    updatedAt: customer.updatedAt.toISOString(),
+    _count: {
+      Order: customer._count.Orders,
+    },
+    totalSpent: customer.Orders.reduce(
+      (sum, order) => sum + Number(order.total),
+      0
+    ),
+  }));
 
-    return <CustomersClient initialCustomers={formattedCustomers} />;
+  return <CustomersClient initialCustomers={formattedCustomers} />;
 }
